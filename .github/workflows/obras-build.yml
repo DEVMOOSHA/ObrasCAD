@@ -72,6 +72,10 @@ jobs:
             nome: Mac
     runs-on: ${{ matrix.os }}
     timeout-minutes: 150
+    env:
+      # O número desta execução vai para dentro do programa (obras-conta): o aviso de versão nova do Obras compara com
+      # ele. É o mesmo N do release build-N.
+      OBRAS_BUILD: ${{ github.run_number }}
     defaults:
       run:
         shell: bash
