@@ -27,6 +27,7 @@ mod env;
 mod graphics;
 mod launch_args;
 mod launch_profile;
+mod levantamento;
 mod logging;
 #[cfg(target_os = "macos")]
 mod native_menu;
