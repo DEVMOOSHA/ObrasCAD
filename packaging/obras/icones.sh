@@ -9,7 +9,8 @@
 #
 # Arquivos que o script escreve (os nomes são os do original, para o código e os pacotes não
 # mudarem):
-#   assets/obras-cad/favicon.svg                         o próprio SVG (web: aba do navegador)
+#   assets/obras-cad/icone.svg                           o próprio SVG: a fonte única do ícone, que o web usa
+#                                                        como ícone da aba
 #   assets/app-icon/cadcraft-1024.png                    a matriz em 1024 px
 #   assets/app-icon/cadcraft-256.png, cadcraft-64.png    janela e Sobre no Linux
 #   assets/app-icon/hicolor/<N>x<N>/apps/ai.storyteller.cadcraft.png   16 a 512 px (Linux; o de
@@ -30,7 +31,7 @@ CHROME="${CHROME:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}"
 
 SVG="${1:-}"
 if [[ -z "$SVG" || "$SVG" = "-h" || "$SVG" = "--help" ]]; then
-  sed -n '2,22p' "$0"
+  sed -n '2,23p' "$0"
   exit 2
 fi
 [[ -f "$SVG" ]] || { echo "erro: não achei o arquivo $SVG" >&2; exit 1; }
@@ -83,8 +84,8 @@ desenhar 1024 1024 "$TMP/matriz.png"
 desenhar 1024 824 "$TMP/matriz-mac.png"
 
 mkdir -p "$APP_ICON" "$WEB"
-if [[ "$SVG" != "$WEB/favicon.svg" ]]; then
-  cp "$SVG" "$WEB/favicon.svg"
+if [[ "$SVG" != "$WEB/icone.svg" ]]; then
+  cp "$SVG" "$WEB/icone.svg"
 fi
 cp "$TMP/matriz.png" "$APP_ICON/cadcraft-1024.png"
 reduzir "$TMP/matriz.png" 256 "$APP_ICON/cadcraft-256.png"
@@ -113,6 +114,6 @@ done
 iconutil -c icns -o "$APP_ICON/cadcraft.icns" "$SET"
 
 echo "==> pronto. Arquivos novos:"
-(cd "$ROOT" && ls -l assets/obras-cad/favicon.svg assets/app-icon/cadcraft-1024.png assets/app-icon/cadcraft-256.png \
+(cd "$ROOT" && ls -l assets/obras-cad/icone.svg assets/app-icon/cadcraft-1024.png assets/app-icon/cadcraft-256.png \
   assets/app-icon/cadcraft-64.png assets/app-icon/cadcraft-macos-512.png assets/app-icon/cadcraft.ico \
   assets/app-icon/cadcraft.icns assets/app-icon/hicolor/*/apps/$ID.png)
