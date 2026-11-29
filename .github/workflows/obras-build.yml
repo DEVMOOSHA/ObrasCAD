@@ -1,0 +1,184 @@
+# Obras CAD: compila o programa para Windows e Mac a partir do mesmo código.
+#
+# - Pull request para a main: compila os dois e guarda os instaladores nos artifacts da execução
+#   (para baixar e testar; nada é publicado).
+# - Push na main e "Run workflow" à mão: cria um release rascunho, envia os instaladores com nomes
+#   fixos (ObrasCAD-Windows.msi, ObrasCAD-Windows-portatil.zip, ObrasCAD-Mac.dmg) e publica como o
+#   mais recente ("Latest"). Ficam só as 5 últimas versões.
+#
+# Só usa o GITHUB_TOKEN. Os scripts são os de packaging/obras/. Os workflows do original (ci,
+# release, nightly...) chamam storytold/craft-common-actions e ficam desligados neste fork
+# (gh workflow disable), sem apagar os arquivos, para a atualização com o original continuar limpa.
+name: Obras CAD — build Windows e Mac
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: obras-build-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  # O git da máquina baixa as dependências git (storytold/vectorcraft tem ~1 GB) mais rápido que o
+  # cliente embutido no cargo. O cache do rust-cache guarda o resultado para as próximas execuções.
+  CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+
+jobs:
+  # Os instaladores vão direto para um rascunho de release (sem artifacts, que têm cota).
+  prep:
+    name: Rascunho da versão
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    outputs:
+      versao: ${{ steps.versao.outputs.versao }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: Cargo.toml
+          sparse-checkout-cone-mode: false
+      - name: Versão do Cargo
+        id: versao
+        run: |
+          versao=$(awk '/^\[/ { p = ($0 == "[workspace.package]"); next } p && $1 == "version" { gsub(/[" ]/, "", $3); print $3; exit }' Cargo.toml)
+          test -n "$versao"
+          echo "versao=$versao" >> "$GITHUB_OUTPUT"
+      - name: Criar o rascunho
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-${{ github.run_number }}" --repo "${{ github.repository }}" --target "${{ github.sha }}" \
+            --title "Obras CAD – build ${{ github.run_number }}" --notes "gerando…" --draft
+
+  build:
+    name: Build ${{ matrix.nome }}
+    needs: prep
+    if: ${{ !cancelled() && (needs.prep.result == 'success' || needs.prep.result == 'skipped') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            nome: Windows
+          - os: macos-15 # Apple Silicon (arm64)
+            nome: Mac
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      # As dependências git (storytold/craft-libs, egui, winit) são públicas: baixam sem credencial.
+      - name: Rust estável
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+          rustc --version && cargo --version
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: obras-release
+          cache-on-failure: true
+
+      - name: Windows – WiX v5
+        if: matrix.nome == 'Windows'
+        shell: pwsh
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          "$env:USERPROFILE\.dotnet\tools" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          & "$env:USERPROFILE\.dotnet\tools\wix.exe" extension add -g WixToolset.UI.wixext/5.0.2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Windows – instalador e portátil
+        if: matrix.nome == 'Windows'
+        shell: pwsh
+        run: ./packaging/obras/windows.ps1
+
+      - name: Mac – app e DMG (Apple Silicon)
+        if: matrix.nome == 'Mac'
+        run: packaging/obras/mac.sh
+
+      - name: Guardar os instaladores (pull request)
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ObrasCAD-${{ matrix.nome }}
+          path: dist/obras/ObrasCAD-*
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Enviar para o rascunho da versão
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "build-${{ github.run_number }}" dist/obras/ObrasCAD-* --repo "${{ github.repository }}" --clobber
+
+  release:
+    name: Publicar versão
+    needs: [prep, build]
+    # Publica o que ficou pronto: o Windows sai mesmo se o Mac falhar (e o contrário).
+    if: ${{ always() && needs.prep.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publicar o release com Windows e Mac
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MSG: ${{ github.event.head_commit.message || 'build manual' }}
+          TAG: build-${{ github.run_number }}
+          REPO: ${{ github.repository }}
+          VERSAO: ${{ needs.prep.outputs.versao }}
+        run: |
+          ARQ=$(gh release view "$TAG" --repo "$REPO" --json assets -q '.assets[].name' || true)
+          echo "$ARQ"
+          if [ -z "$ARQ" ] || [ "${{ needs.build.result }}" = "cancelled" ]; then
+            gh release delete "$TAG" --repo "$REPO" --yes || true
+            echo "nenhum instalador gerado (ou build cancelado)"
+            exit 1
+          fi
+          FALTA=""
+          echo "$ARQ" | grep -qx "ObrasCAD-Windows.msi" || FALTA="${FALTA}**O Windows não foi gerado nesta versão** (use a anterior). "
+          echo "$ARQ" | grep -qx "ObrasCAD-Mac.dmg" || FALTA="${FALTA}**O Mac não foi gerado nesta versão** (use a anterior). "
+          MSG1=$(printf '%s' "$MSG" | head -1)
+          DIA=$(TZ=America/Sao_Paulo date +'%d/%m/%Y')
+          HORA=$(TZ=America/Sao_Paulo date +'%H:%M')
+          CURTO=$(echo "${{ github.sha }}" | cut -c1-7)
+          cat > notas.md <<EOF
+          **Obras CAD ${VERSAO}**, gerado em ${DIA} às ${HORA} a partir do commit ${CURTO} (build ${{ github.run_number }}). Windows e Mac saem do mesmo código.
+
+          ### Windows (64 bits)
+          - \`ObrasCAD-Windows.msi\`: instala em *Program Files\\Obras CAD*, com atalhos no menu Iniciar e na área de trabalho.
+          - \`ObrasCAD-Windows-portatil.zip\`: descompacte e abra \`ObrasCAD.exe\`, sem instalar.
+          - O programa ainda não tem assinatura digital. Se aparecer **"O Windows protegeu o computador"** (SmartScreen), clique em **Mais informações** e depois em **Executar assim mesmo**.
+
+          ### Mac (Apple Silicon: M1, M2, M3, M4…)
+          - \`ObrasCAD-Mac.dmg\`: abra o arquivo e arraste o **Obras CAD** para **Aplicativos**.
+          - Na primeira abertura o macOS avisa que não pode verificar o desenvolvedor. Clique no app com o **botão direito > Abrir** e confirme em **Abrir**. Se a opção não aparecer, vá em **Ajustes do Sistema > Privacidade e Segurança** e clique em **Abrir Mesmo Assim**.
+
+          ${FALTA}
+
+          Baseado no CADCraft, da equipe ArtCraft (https://github.com/storytold/cadcraft). Feito para o Obras (https://obras.eng.br).
+
+          Alterações: ${MSG1}
+          EOF
+          gh release edit "$TAG" --repo "$REPO" --title "Obras CAD ${VERSAO} – ${DIA} (build ${{ github.run_number }})" \
+            --notes-file notas.md --draft=false --latest
+
+      - name: Manter só as 5 últimas versões
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh release list --repo "$REPO" --limit 100 --json tagName,isDraft,createdAt \
+            -q '[.[]|select(.isDraft|not)]|sort_by(.createdAt)|reverse|.[5:]|.[].tagName' | while read -r t; do
+            [ -n "$t" ] && gh release delete "$t" --repo "$REPO" --yes --cleanup-tag || true
+          done
