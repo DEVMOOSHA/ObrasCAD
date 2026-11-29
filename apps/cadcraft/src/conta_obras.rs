@@ -65,6 +65,11 @@ impl ContaObras {
         self.conta.liberado()
     }
 
+    /// Outro acesso à mesma conta, para os desenhos da obra (`desenhos_obra`).
+    pub fn conta(&self) -> EmSegundoPlano {
+        self.conta.clone()
+    }
+
     /// Uma vez por quadro, antes de tudo: passa a situação ao `CadApp` (o canal de controle e a Ajuda leem dela) e atende
     /// o Sair escolhido no menu.
     pub fn sincronizar(&mut self, cad: &mut CadApp) {

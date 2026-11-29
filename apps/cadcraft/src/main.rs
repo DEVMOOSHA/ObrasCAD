@@ -21,6 +21,7 @@ mod build_channel;
 mod build_flavor;
 mod conta_obras;
 mod control_server;
+mod desenhos_obra;
 mod desktop_theme;
 mod env;
 #[cfg(any(target_os = "windows", test))]
@@ -51,6 +52,8 @@ struct App {
     cad: CadApp,
     /// Obras CAD: the Obras account, which unlocks the app (`conta_obras`).
     conta: conta_obras::ContaObras,
+    /// Obras CAD: the drawings of an Obras project, the Obras menu (`desenhos_obra`).
+    desenhos: desenhos_obra::DesenhosDaObra,
     spacemouse: spacemouse::SpaceMouse,
     /// The desktop's light/dark choice where winit reports none (Linux, the BSDs).
     desktop_theme: desktop_theme::DesktopTheme,
@@ -107,6 +110,9 @@ impl eframe::App for App {
         // Obras CAD: first, so the control channel, the menus and the UI see whether the account unlocks the app.
         self.conta.sincronizar(&mut self.cad);
         let liberado = self.conta.liberado();
+        if liberado {
+            self.desenhos.sincronizar(&mut self.cad);
+        }
         self.cad.system_animations = self.system_animations.current();
         // Files another launch handed over open as tabs here, and the window comes forward. Obras CAD: they wait while
         // the app is locked.
@@ -170,6 +176,7 @@ impl eframe::App for App {
             return;
         }
         self.cad.guarded_ui(ui);
+        self.desenhos.mostrar(ui.ctx());
         self.conta.aviso_de_versao(ui.ctx());
     }
     /// A normal exit: the workspace is saved, and this run's autosave files are not needed (a
@@ -738,10 +745,14 @@ fn main() -> eframe::Result {
             // keychain.
             let pasta_da_conta = vars.config_dir.clone().unwrap_or_else(|| std::env::temp_dir().join(cadcraft_ui_egui::brand::PROFILE_FOLDER));
             let conta = conta_obras::ContaObras::iniciar(&cc.egui_ctx, pasta_da_conta);
+            // The Obras menu is in the native menu from the start (it is built once).
+            app.obras.desenhos = true;
+            let desenhos = desenhos_obra::DesenhosDaObra::new(conta.conta());
             Ok(Box::new(App {
                 desktop_theme,
                 system_animations,
                 conta,
+                desenhos,
                 cad: app,
                 spacemouse: spacemouse::SpaceMouse::start(cc.egui_ctx.clone()),
                 workspace,
