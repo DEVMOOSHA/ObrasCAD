@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Obras CAD: o instalador do Windows (WiX v5), montado por packaging/obras/windows.ps1.
+
+  Para todos os usuários do computador, em Program Files\Obras CAD, com atalhos no menu Iniciar e na
+  área de trabalho. O UpgradeCode é só do Obras CAD (não é o do CADCraft), então um instala por cima
+  do outro só entre versões do Obras CAD; a versão mais nova substitui a anterior, mesmo quando o
+  número do Cargo é o mesmo (AllowSameVersionUpgrades). Não mude o UpgradeCode: o Windows deixaria
+  de achar as versões já instaladas.
+
+  O instalador do original (packaging/windows/cadcraft.wxs) continua como veio.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <Package Name="Obras CAD" Manufacturer="Obras (obras.eng.br)" Version="$(var.Version)" UpgradeCode="17037E02-5C53-4F8F-A3FC-5B6D23440000" Scope="perMachine" Compressed="yes" Language="1046" Codepage="1252">
+    <SummaryInformation Description="Obras CAD, baseado no CADCraft" Manufacturer="Obras (obras.eng.br)" />
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="Uma versão mais nova do Obras CAD já está instalada." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Icon Id="ObrasCAD.ico" SourceFile="$(var.IconPath)" />
+    <Property Id="ARPPRODUCTICON" Value="ObrasCAD.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://obras.eng.br" />
+    <Property Id="ARPURLUPDATEINFO" Value="https://obras.eng.br" />
+    <Property Id="ARPHELPLINK" Value="https://obras.eng.br" />
+    <Property Id="ARPCONTACT" Value="Obras (obras.eng.br)" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Obras CAD" />
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+    <StandardDirectory Id="DesktopFolder" />
+
+    <!-- Assistente: boas-vindas, licença, pasta, confirmar e instalar (textos do WiX em pt-BR). -->
+    <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+    <WixVariable Id="WixUILicenseRtf" Value="$(var.LicenseRtf)" />
+
+    <Feature Id="Main" Title="Obras CAD" Level="1">
+      <ComponentGroupRef Id="ObrasCadFiles" />
+    </Feature>
+  </Package>
+
+  <Fragment>
+    <ComponentGroup Id="ObrasCadFiles" Directory="INSTALLFOLDER">
+      <Component Id="ObrasCadApp" Guid="50815C56-C2BB-42C9-8D29-CAEACA9B7A23">
+        <File Id="ObrasCadExe" Source="$(var.StageDir)\ObrasCAD.exe" KeyPath="yes">
+          <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="Obras CAD" Description="Obras CAD, baseado no CADCraft" WorkingDirectory="INSTALLFOLDER" Advertise="yes" Icon="ObrasCAD.ico" IconIndex="0" />
+          <Shortcut Id="DesktopShortcut" Directory="DesktopFolder" Name="Obras CAD" Description="Obras CAD, baseado no CADCraft" WorkingDirectory="INSTALLFOLDER" Advertise="yes" Icon="ObrasCAD.ico" IconIndex="0" />
+        </File>
+        <!-- "Abrir com" para .dxf e .dwg, sem tomar o lugar do programa que já os abre. -->
+        <RegistryValue Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\App Paths\ObrasCAD.exe" Value="[#ObrasCadExe]" Type="string" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\Applications\ObrasCAD.exe\shell\open\command" Value="&quot;[#ObrasCadExe]&quot; &quot;%1&quot;" Type="string" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.dxf\OpenWithProgids" Name="ObrasCAD.Drawing" Value="" Type="string" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.dwg\OpenWithProgids" Name="ObrasCAD.Drawing" Value="" Type="string" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\ObrasCAD.Drawing" Value="Desenho (Obras CAD)" Type="string" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\ObrasCAD.Drawing\DefaultIcon" Value="[#ObrasCadExe],0" Type="string" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\ObrasCAD.Drawing\shell\open\command" Value="&quot;[#ObrasCadExe]&quot; &quot;%1&quot;" Type="string" />
+      </Component>
+      <!-- Licenças e avisos: LICENSE-MIT, LICENSE-APACHE, NOTICE, ATTRIBUTION.md. -->
+      <Files Include="$(var.DocsDir)\**" />
+    </ComponentGroup>
+  </Fragment>
+</Wix>
