@@ -2,7 +2,8 @@
 > Baseado no CADCraft, da equipe ArtCraft ([storytold/cadcraft](https://github.com/storytold/cadcraft)).
 > As marcas ArtCraft foram retiradas daqui, como pedem os termos delas para versões modificadas; o
 > Obras CAD não é feito nem endossado pela equipe ArtCraft. A marca do fork fica em
-> `crates/ui-egui/src/brand.rs`, e os instaladores para Windows e Mac saem de `packaging/obras/`
+> `crates/ui-egui/src/brand.rs`. O programa só funciona com a conta do Obras (entrar pelo navegador,
+> `crates/obras-conta`), e os instaladores para Windows e Mac saem de `packaging/obras/`
 > ([Releases](https://github.com/DEVMOOSHA/ObrasCAD/releases)). O texto abaixo é o do original.
 
 <p align="center">

@@ -34,6 +34,10 @@ chrono = { workspace = true }
 # Already in Cargo.lock through eframe; same version so nothing is built twice.
 ron = "0.12"
 
+[dev-dependencies]
+# Obras CAD: the sign-in screen, end to end against an Obras server (conta_obras.rs, an ignored test).
+egui_kittest = { workspace = true, features = ["wgpu", "snapshot"] }
+
 [build-dependencies]
 winresource = "0.1"
 
@@ -46,6 +50,10 @@ zbus = { version = "=5.19.0", default-features = false, features = ["async-io", 
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 craft-update = { workspace = true, optional = true }
+# Obras CAD: entrar com a conta do Obras (conta_obras.rs). Desktop only, like the updater was.
+obras-conta = { path = "../../crates/obras-conta" }
+# Decodes the app icon for the sign-in screen (conta_obras.rs). Already in Cargo.lock through cadcraft-ui-egui.
+image = { workspace = true }
 rfd = { workspace = true }
 sys-locale = "0.3"
 

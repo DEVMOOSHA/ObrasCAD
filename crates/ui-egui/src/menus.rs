@@ -152,6 +152,10 @@ pub fn run_ui_command(app: &mut CadApp, id: &str, params: &Value) -> Option<Resu
 }
 
 fn route_ui_subsystems(app: &mut CadApp, id: &str, params: &Value) -> Option<Result<Value, String>> {
+    // Obras CAD: the Obras account's Help items (`brand.rs`).
+    if let Some(result) = crate::brand::route(app, id) {
+        return Some(result);
+    }
     if let Some(result) = crate::spacemouse::route(app, id, params) {
         return Some(result);
     }
@@ -749,6 +753,8 @@ pub fn tree(app: &CadApp) -> Vec<(String, Vec<Entry>)> {
             order(entries, &r.children);
         }
     }
+    // Obras CAD: who signed in to Obras, and signing out, at the end of Help (`brand.rs`).
+    crate::brand::menu(app, &mut out);
     out
 }
 

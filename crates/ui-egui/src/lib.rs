@@ -396,6 +396,8 @@ pub struct CadApp {
     pub wblock: wblock::State,
     /// A file dialog shown with [`Services::start_pick`]: its answer, and what to do with it.
     pending_pick: Option<PendingPick>,
+    /// Obras CAD: the Obras account as the desktop app reports it ([`brand::ContaObras`]).
+    pub obras: brand::ContaObras,
     /// The startup update check and its prompt (desktop with the `updater` feature; [`updates_ui`]).
     #[cfg(all(not(target_arch = "wasm32"), feature = "updater"))]
     pub updates_rt: updates_ui::Runtime,
@@ -460,6 +462,7 @@ impl CadApp {
             array_dlg: None,
             bedit: bedit::State::default(),
             wblock: wblock::State::default(),
+            obras: brand::ContaObras::default(),
             #[cfg(all(not(target_arch = "wasm32"), feature = "updater"))]
             updates_rt: updates_ui::Runtime::default(),
             pending_pick: None,

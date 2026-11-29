@@ -44,6 +44,50 @@ pub use cadcraft_engine::settings_dir::FOLDER as PROFILE_FOLDER;
 /// O nome que o código do original usa e que a marca troca.
 const UPSTREAM_NAME: &str = "CADCraft";
 
+/// O que o canal de controle (e o MCP ligado à janela) responde enquanto a conta do Obras não libera o programa.
+pub const BLOQUEADO: &str = "O Obras CAD está bloqueado: entre com a conta do Obras.";
+
+/// O que a interface sabe da conta do Obras. O app desktop (crate `obras-conta`) atualiza a cada quadro; o web não tem
+/// conta e fica com o padrão, liberado.
+#[derive(Clone, Debug, Default)]
+pub struct ContaObras {
+    /// O programa está bloqueado até entrar com a conta do Obras: o canal de controle recusa os pedidos.
+    pub bloqueado: bool,
+    /// Quem entrou ("Nome · email"), para o menu Ajuda; `None` sem conta.
+    pub rotulo: Option<String>,
+    /// Ajuda ▸ Sair da conta do Obras foi escolhido: o app desktop sai da conta e limpa o pedido.
+    pub sair_pedido: bool,
+}
+
+/// O item que mostra quem entrou (só leitura) e o que sai da conta.
+const CONTA: &str = "ui.obras.conta";
+const SAIR: &str = "ui.obras.sair";
+
+/// Os itens de menu da conta do Obras (o menu nativo do Mac põe os seus no menu do app).
+pub fn item_da_conta(id: &str) -> bool {
+    id == CONTA || id == SAIR
+}
+
+/// Os comandos da conta, que só existem com a conta conectada.
+pub(crate) fn route(app: &mut crate::CadApp, id: &str) -> Option<Result<serde_json::Value, String>> {
+    match id {
+        CONTA if app.obras.rotulo.is_some() => Some(Ok(serde_json::Value::Null)),
+        SAIR if app.obras.rotulo.is_some() => {
+            app.obras.sair_pedido = true;
+            Some(Ok(serde_json::Value::Null))
+        }
+        _ => None,
+    }
+}
+
+/// Ajuda ▸ "Conta do Obras: <quem>" e "Sair da conta do Obras", com a conta conectada.
+pub(crate) fn menu(app: &crate::CadApp, menus: &mut [(String, Vec<crate::menus::Entry>)]) {
+    let (Some(rotulo), Some((_, ajuda))) = (&app.obras.rotulo, menus.iter_mut().find(|(m, _)| m == "Help")) else { return };
+    let item = |label: String, id: &str, enabled| crate::menus::Entry::Item { label, id: id.into(), shortcut: None, enabled };
+    ajuda.push(item(format!("Conta do Obras: {rotulo}"), CONTA, false));
+    ajuda.push(item("Sair da conta do Obras".into(), SAIR, true));
+}
+
 /// `text` com o nome do original trocado pelo do Obras CAD. Sem o nome, devolve o próprio texto;
 /// com ele, uma cópia guardada uma vez só por texto (os textos da interface são poucos e fixos).
 pub fn rebrand(text: &str) -> &str {
@@ -63,6 +107,49 @@ pub fn rebrand(text: &str) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Bloqueado, o canal de controle (e o MCP ligado à janela) recusa os pedidos com a mensagem da marca; o ping responde.
+    #[test]
+    fn bloqueado_o_canal_de_controle_recusa() {
+        let mut app = crate::CadApp::new(cadcraft_engine::Session::new(), crate::Services::default());
+        let ctx = egui::Context::default();
+        let pedir = |app: &mut crate::CadApp, metodo: &str| {
+            let (pedido, _) = crate::ControlRequest::new(metodo, serde_json::json!({ "command": "line", "params": { "points": [[0, 0], [1, 1]] } }));
+            match crate::control::handle(app, &ctx, &pedido) {
+                crate::control::Outcome::Done(v) => v,
+                crate::control::Outcome::Screenshot { .. } => serde_json::Value::Null,
+            }
+        };
+        app.obras.bloqueado = true;
+        let recusa = pedir(&mut app, "engine.execute");
+        assert_eq!(recusa["error"], BLOQUEADO);
+        assert_eq!(pedir(&mut app, "ping")["result"], "pong");
+        app.obras.bloqueado = false;
+        assert_eq!(pedir(&mut app, "engine.execute")["ok"], true);
+    }
+
+    /// Com a conta conectada, Ajuda mostra quem entrou e o Sair pede a saída ao app; sem conta, nada disso existe.
+    #[test]
+    fn a_conta_aparece_na_ajuda_e_o_sair_chega_ao_app() {
+        let mut app = crate::CadApp::new(cadcraft_engine::Session::new(), crate::Services::default());
+        let ids = |app: &crate::CadApp| {
+            crate::menus::tree(app)
+                .into_iter()
+                .filter(|(m, _)| m == "Help")
+                .flat_map(|(_, e)| e)
+                .filter_map(|e| match e {
+                    crate::menus::Entry::Item { id, .. } => Some(id),
+                    crate::menus::Entry::Sub { .. } => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        assert!(!ids(&app).iter().any(|id| item_da_conta(id)));
+        assert!(app.run(SAIR, serde_json::json!({})).is_err(), "sem conta, não há o que sair");
+        app.obras.rotulo = Some("ZZ · zz@teste".into());
+        assert!(ids(&app).iter().any(|id| id == SAIR));
+        app.run(SAIR, serde_json::json!({})).unwrap();
+        assert!(app.obras.sair_pedido);
+    }
 
     /// A troca alcança os textos traduzidos e os do menu, e deixa em paz o que não tem o nome.
     #[test]
