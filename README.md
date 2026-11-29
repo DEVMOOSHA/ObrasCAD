@@ -1,11 +1,9 @@
-<p align="center">
-  <a href="https://getartcraft.com/">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="docs/brand/artcraft-logo-white.svg">
-      <img alt="ArtCraft" src="docs/brand/artcraft-logo.svg" width="200">
-    </picture>
-  </a>
-</p>
+> **Obras CAD** — este fork é o CADCraft com outra marca, feito para o [Obras](https://obras.eng.br).
+> Baseado no CADCraft, da equipe ArtCraft ([storytold/cadcraft](https://github.com/storytold/cadcraft)).
+> As marcas ArtCraft foram retiradas daqui, como pedem os termos delas para versões modificadas; o
+> Obras CAD não é feito nem endossado pela equipe ArtCraft. A marca do fork fica em
+> `crates/ui-egui/src/brand.rs`, e os instaladores para Windows e Mac saem de `packaging/obras/`
+> ([Releases](https://github.com/DEVMOOSHA/ObrasCAD/releases)). O texto abaixo é o do original.
 
 <p align="center">
   <img src="assets/app-icon/hicolor/256x256/apps/ai.storyteller.cadcraft.png" width="128" height="128" alt="CADCraft icon: a drafting set square and compass arc on a blue grid tile">
@@ -469,14 +467,8 @@ with its author, source and license in [ATTRIBUTION.md](ATTRIBUTION.md).
 CADCraft's icons, its single-stroke drafting font, its hatch patterns and its linetypes are all
 original work, drawn or defined in code. The sample drawings are generated in code too.
 
-The ArtCraft name, wordmark and logos in [`docs/brand/`](docs/brand/) are trademarks of the
-ArtCraft Team and are not covered by this license. They may be used only unmodified, and only as
-part of this repository and CADCraft, under [`docs/brand/LICENSE-brand.txt`](docs/brand/LICENSE-brand.txt).
-Forks and modified versions must remove them.
-
-<p align="center">
-  <a href="https://getartcraft.com/"><img alt="ArtCraft" src="docs/brand/artcraft-mark.svg" width="28"></a><br>
-  <sub>Made by the <a href="https://getartcraft.com/">ArtCraft</a> team and community.</sub>
-</p>
+The ArtCraft name, wordmark and logos are trademarks of the ArtCraft Team and are not covered by
+this license. Their terms ask forks and modified versions to remove them, so this fork (Obras CAD)
+no longer carries `docs/brand/`; see [NOTICE](NOTICE).
 
 Tool Sets, Layers, and Properties can be regrouped, split, floated within the app window, closed, and reopened. The drawing canvas stays visible and cannot be closed or turned into a tab. Drag a panel header to a target edge or another header. Its context menu offers Float panel, Move to group, and Close panel. Existing panel toggles reopen panels at their saved location; Reset Panel Layout restores the app layout. Floating panels remain inside the current app window.

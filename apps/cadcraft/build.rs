@@ -48,10 +48,11 @@ fn main() {
         return;
     }
     let mut res = winresource::WindowsResource::new();
+    // Obras CAD: the fork's name and maker (crates/ui-egui/src/brand.rs; a build script cannot use it).
     res.set_icon(build_channel::windows_icon_path(nightly))
-        .set("ProductName", if nightly { "CADCraft Nightly" } else { "CADCraft" })
-        .set("FileDescription", if nightly { "CADCraft Nightly computer-aided design" } else { "CADCraft computer-aided design" })
-        .set("CompanyName", "Learning Machines LLC")
+        .set("ProductName", if nightly { "CADCraft Nightly" } else { "Obras CAD" })
+        .set("FileDescription", if nightly { "CADCraft Nightly computer-aided design" } else { "Obras CAD, baseado no CADCraft" })
+        .set("CompanyName", "Obras (obras.eng.br)")
         .set("LegalCopyright", "Copyright (c) 2026 ArtCraft Team and the CADCraft contributors. MIT OR Apache-2.0.")
         .set("OriginalFilename", "cadcraft.exe")
         .set("InternalName", "cadcraft");

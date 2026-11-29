@@ -357,7 +357,8 @@ fn catalog(language: &str) -> Option<&'static Catalog<'static>> {
 }
 
 pub fn tr<'a>(language: &str, source: &'a str) -> &'a str {
-    catalog(language).and_then(|c| c.get(&("", source))).copied().unwrap_or(source)
+    // Obras CAD: the original's name shows as the fork's (`brand.rs`); the keys stay the same.
+    crate::brand::rebrand(catalog(language).and_then(|c| c.get(&("", source))).copied().unwrap_or(source))
 }
 
 pub fn t(source: &str) -> &str {
@@ -367,7 +368,7 @@ pub fn t(source: &str) -> &str {
 /// Menu headings can differ from command or object labels (e.g. Czech Kótování / Kóta).
 /// Catalogs without a `menu` entry retain their ordinary translation.
 pub fn tr_menu<'a>(language: &str, source: &'a str) -> &'a str {
-    catalog(language).and_then(|c| c.get(&("menu", source))).copied().unwrap_or_else(|| tr(language, source))
+    catalog(language).and_then(|c| c.get(&("menu", source))).copied().map(crate::brand::rebrand).unwrap_or_else(|| tr(language, source))
 }
 
 pub fn menu(source: &str) -> &str {

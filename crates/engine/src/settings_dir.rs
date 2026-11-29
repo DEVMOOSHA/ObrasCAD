@@ -8,19 +8,26 @@ use std::sync::Mutex;
 /// `None`: no choice yet; `Some(None)`: the host chose to have no settings directory.
 static CHOSEN: Mutex<Option<Option<PathBuf>>> = Mutex::new(None);
 
-/// The platform's settings directory, with `var` looking up the OS variables: `$XDG_CONFIG_HOME/cadcraft`
-/// or `~/.config/cadcraft` on Linux and the BSDs, `~/Library/Application Support/CADCraft` on
-/// macOS, `%APPDATA%\CADCraft` on Windows. An empty variable counts as unset, so a blank value
+/// Obras CAD: the settings folder carries the fork's name (`crates/ui-egui/src/brand.rs`), so it
+/// never mixes with a CADCraft installed on the same computer.
+pub const FOLDER: &str = "Obras CAD";
+
+/// [`FOLDER`] on Linux and the BSDs, lower case and without a space.
+pub const XDG_FOLDER: &str = "obras-cad";
+
+/// The platform's settings directory, with `var` looking up the OS variables: `$XDG_CONFIG_HOME/obras-cad`
+/// or `~/.config/obras-cad` on Linux and the BSDs, `~/Library/Application Support/Obras CAD` on
+/// macOS, `%APPDATA%\Obras CAD` on Windows. An empty variable counts as unset, so a blank value
 /// never means the working directory.
 pub fn platform(var: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
     let set = |k: &str| var(k).filter(|v| !v.is_empty()).map(PathBuf::from);
     if cfg!(target_os = "macos") {
-        set("HOME").map(|h| h.join("Library/Application Support/CADCraft"))
+        set("HOME").map(|h| h.join("Library/Application Support").join(FOLDER))
     } else if cfg!(windows) {
-        set("APPDATA").map(|a| a.join("CADCraft"))
+        set("APPDATA").map(|a| a.join(FOLDER))
     } else {
         // The XDG spec ignores a relative XDG_CONFIG_HOME.
-        set("XDG_CONFIG_HOME").filter(|p| p.is_absolute()).or_else(|| set("HOME").map(|h| h.join(".config"))).map(|c| c.join("cadcraft"))
+        set("XDG_CONFIG_HOME").filter(|p| p.is_absolute()).or_else(|| set("HOME").map(|h| h.join(".config"))).map(|c| c.join(XDG_FOLDER))
     }
 }
 
@@ -59,16 +66,16 @@ mod tests {
     #[cfg(all(unix, not(target_os = "macos")))]
     #[test]
     fn linux_and_bsd_follow_xdg_config_home() {
-        assert_eq!(platform(env(&[("XDG_CONFIG_HOME", "/x"), ("HOME", "/home/u")])), Some(PathBuf::from("/x/cadcraft")));
-        assert_eq!(platform(env(&[("HOME", "/home/u")])), Some(PathBuf::from("/home/u/.config/cadcraft")));
+        assert_eq!(platform(env(&[("XDG_CONFIG_HOME", "/x"), ("HOME", "/home/u")])), Some(PathBuf::from("/x/obras-cad")));
+        assert_eq!(platform(env(&[("HOME", "/home/u")])), Some(PathBuf::from("/home/u/.config/obras-cad")));
         // The XDG spec says a relative XDG_CONFIG_HOME is ignored.
-        assert_eq!(platform(env(&[("XDG_CONFIG_HOME", "rel"), ("HOME", "/home/u")])), Some(PathBuf::from("/home/u/.config/cadcraft")));
+        assert_eq!(platform(env(&[("XDG_CONFIG_HOME", "rel"), ("HOME", "/home/u")])), Some(PathBuf::from("/home/u/.config/obras-cad")));
     }
 
     #[cfg(target_os = "macos")]
     #[test]
     fn macos_uses_application_support() {
-        assert_eq!(platform(env(&[("HOME", "/Users/u")])), Some(PathBuf::from("/Users/u/Library/Application Support/CADCraft")));
+        assert_eq!(platform(env(&[("HOME", "/Users/u")])), Some(PathBuf::from("/Users/u/Library/Application Support/Obras CAD")));
     }
 
     #[cfg(windows)]
@@ -76,7 +83,7 @@ mod tests {
     fn windows_uses_appdata() {
         assert_eq!(
             platform(env(&[("APPDATA", "C:\\Users\\u\\AppData\\Roaming")])),
-            Some(PathBuf::from("C:\\Users\\u\\AppData\\Roaming").join("CADCraft"))
+            Some(PathBuf::from("C:\\Users\\u\\AppData\\Roaming").join("Obras CAD"))
         );
     }
 }

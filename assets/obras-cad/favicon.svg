@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- Obras CAD — ícone provisório (DEVAMMOC). Esquadro sobre a grade, na cor do Obras. -->
+  <rect x="8" y="8" width="240" height="240" rx="52" fill="#0B4FD9"/>
+  <g stroke="#ffffff" stroke-opacity="0.18" stroke-width="4">
+    <path d="M48 88H208M48 128H208M48 168H208M88 48V208M128 48V208M168 48V208"/>
+  </g>
+  <path d="M60 196V64L192 196Z" fill="none" stroke="#ffffff" stroke-width="16" stroke-linejoin="round"/>
+  <path d="M88 168V132L124 168Z" fill="#ffffff"/>
+  <circle cx="186" cy="74" r="20" fill="#FFB020"/>
+</svg>
