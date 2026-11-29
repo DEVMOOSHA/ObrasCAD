@@ -472,7 +472,8 @@ fn main() -> eframe::Result {
     let logger = logging::install();
     // The update helper relaunches this binary after a self-update; it runs and exits here. A
     // nightly build is updated by the Launcher only, so it never finishes a stable helper.
-    #[cfg(not(target_arch = "wasm32"))]
+    // Obras CAD: only with the `updater` feature, off by default.
+    #[cfg(all(not(target_arch = "wasm32"), feature = "updater"))]
     if !is_nightly()
         && let Some(done) = craft_update::self_update::finish(&cadcraft_ui_egui::UPDATE_APP, &arguments)
     {
@@ -661,6 +662,8 @@ fn main() -> eframe::Result {
             if let Some(dir) = &vars.config_dir {
                 app.enable_autosave(&dir.join("autosave"));
                 // A nightly build is updated by the Launcher, never by the app's own update check.
+                // Obras CAD: only with the `updater` feature, off by default.
+                #[cfg(feature = "updater")]
                 if !is_nightly() {
                     app.enable_update_check();
                 }

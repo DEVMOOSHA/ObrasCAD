@@ -9,6 +9,11 @@ rust-version = "1.95"
 [lints]
 workspace = true
 
+[features]
+# Obras CAD: the original's update check (Help ▸ Check for Updates…, the check at start), which
+# looks for CADCraft's releases. Off by default; Obras CAD announces its own versions.
+updater = ["dep:craft-update"]
+
 [dependencies]
 craft-ui = { workspace = true }
 craft-behavior = { workspace = true }
@@ -36,7 +41,7 @@ image = { workspace = true }
 web-time = { workspace = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-craft-update = { workspace = true }
+craft-update = { workspace = true, optional = true }
 
 [dev-dependencies]
 # The workspace `egui` dependency enables `default_fonts` and `monochrome_emoji_fonts` in

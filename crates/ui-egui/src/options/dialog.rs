@@ -578,8 +578,9 @@ fn preferences(app: &CadApp, ui: &mut egui::Ui, changes: &mut Map<String, Value>
     if right_click {
         right_click_window(&app.options, ui.ctx(), &mut right_click, changes);
     }
-    // The web build is always the latest: there is nothing to check for there.
-    if !cfg!(target_arch = "wasm32") {
+    // The web build is always the latest: there is nothing to check for there. Obras CAD: nor
+    // without the `updater` feature.
+    if cfg!(all(not(target_arch = "wasm32"), feature = "updater")) {
         ui.add_space(6.0);
         let mut check = app.options.check_updates_at_start;
         if ui.checkbox(&mut check, crate::tl!("Check for updates when CADCraft starts")).changed() {
