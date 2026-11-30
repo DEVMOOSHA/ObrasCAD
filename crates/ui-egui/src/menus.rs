@@ -156,6 +156,10 @@ fn route_ui_subsystems(app: &mut CadApp, id: &str, params: &Value) -> Option<Res
     if let Some(result) = crate::brand::route(app, id) {
         return Some(result);
     }
+    // Obras CAD: the Agents panel's commands (`agentes`).
+    if let Some(result) = crate::agentes::route(app, id, params) {
+        return Some(result);
+    }
     if let Some(result) = crate::spacemouse::route(app, id, params) {
         return Some(result);
     }

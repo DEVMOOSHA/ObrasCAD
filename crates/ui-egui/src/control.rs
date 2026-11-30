@@ -40,6 +40,9 @@ pub struct ControlRequest {
     pub method: String,
     pub params: Value,
     pub reply: Sender<ControlResponse>,
+    /// Obras CAD: the control session that sent it (the MCP client, or the connection); `None` for
+    /// requests from inside the app ([`crate::agentes`]).
+    pub sessao: Option<crate::agentes::Identidade>,
     state: Arc<AtomicU8>,
 }
 
@@ -52,7 +55,13 @@ impl ControlRequest {
     pub fn new(method: impl Into<String>, params: Value) -> (Self, PendingReply) {
         let (tx, rx) = std::sync::mpsc::channel();
         let state = Arc::new(AtomicU8::new(QUEUED));
-        (Self { method: method.into(), params, reply: tx, state: state.clone() }, PendingReply { rx, state })
+        (Self { method: method.into(), params, reply: tx, sessao: None, state: state.clone() }, PendingReply { rx, state })
+    }
+
+    /// Obras CAD: the request comes from the control session `sessao` ([`crate::agentes`]).
+    pub fn com_sessao(mut self, sessao: crate::agentes::Identidade) -> Self {
+        self.sessao = Some(sessao);
+        self
     }
 
     /// Mark the request as started. False when the transport already gave up on it
@@ -237,6 +246,12 @@ const METHODS: &[(&str, &str, &str)] = &[
     ("app.open", "{path}", "Open a drawing."),
     ("app.save", "{path?}", "Save the drawing (Save As with a path)."),
     ("app.quit", "", "Quit without the unsaved-changes prompt."),
+    ("documents.list", "", "Obras CAD: the open drawings (id, name, path, Obras origin, who uses each) and this session's own one."),
+    (
+        "documents.use",
+        "{id, show?}",
+        "Obras CAD: make a drawing (id, tab name or path; null for the front tab) this session's own; `show` also brings it to the front for the user.",
+    ),
     ("control.methods", "", "This list."),
     ("ping", "", "Replies \"pong\"."),
 ];
@@ -563,6 +578,8 @@ fn handle_request(app: &mut CadApp, ctx: &egui::Context, req: &ControlRequest) -
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             ok(Value::Null)
         }
+        // Obras CAD: the open drawings and the session's own ([`crate::agentes`]).
+        "documents.list" | "documents.use" => Outcome::Done(crate::agentes::documentos(app, req)),
         "control.methods" => ok(methods_json()),
         "ping" => ok(json!("pong")),
         other => err(format!("unknown method `{other}`; `control.methods` lists them (docs/control-protocol.md)")),

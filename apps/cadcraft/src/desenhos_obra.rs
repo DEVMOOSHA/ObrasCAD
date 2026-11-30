@@ -255,6 +255,10 @@ impl DesenhosDaObra {
             self.receber(cad, chegada);
         }
         cad.obras.origem = Self::uid_ativo(cad).and_then(|uid| self.origens.get(&uid)).map(Origem::titulo);
+        // As origens de todas as abas, para os agentes (`documents.list`).
+        if cad.obras.origens.len() != self.origens.len() || self.origens.keys().any(|uid| !cad.obras.origens.contains_key(uid)) {
+            cad.obras.origens = self.origens.iter().map(|(uid, origem)| (*uid, origem.titulo())).collect();
+        }
     }
 
     fn receber(&mut self, cad: &mut CadApp, chegada: Chegada) {

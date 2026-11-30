@@ -18,6 +18,8 @@ pub mod blockedit;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod capped_read;
 pub mod cmd;
+/// Obras CAD: o estado de linha de comando de cada agente ligado ao app.
+pub mod contexto_agente;
 pub mod doc_path;
 pub mod file_access;
 mod finite;

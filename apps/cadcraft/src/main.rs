@@ -711,7 +711,7 @@ fn main() -> eframe::Result {
                 app.set_wgpu(rs, eframe::egui_wgpu::depth_format_from_bits(0, stencil));
             }
             if let Some(port) = control_port {
-                let rx = control_server::start(port, cc.egui_ctx.clone());
+                let rx = control_server::start(port, cc.egui_ctx.clone(), app.agentes.conexoes.clone());
                 app = app.with_control(rx);
             }
             if sample {

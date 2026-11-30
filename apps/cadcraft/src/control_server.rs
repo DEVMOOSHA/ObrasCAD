@@ -16,6 +16,7 @@ use std::sync::mpsc::{Receiver, SyncSender, TrySendError, sync_channel};
 use std::time::Duration;
 
 use cadcraft_ui_egui::ControlRequest;
+use cadcraft_ui_egui::agentes::{Conexoes, Identidade};
 use serde_json::{Value, json};
 
 /// Resource bounds for the control server.
@@ -59,8 +60,9 @@ impl Default for Limits {
 }
 
 /// Start the loopback server with a fresh session token and a bounded request queue.
-/// Binding or token-issuance failure returns a disconnected receiver.
-pub fn start(port: u16, ctx: egui::Context) -> Receiver<ControlRequest> {
+/// Binding or token-issuance failure returns a disconnected receiver. Obras CAD: each connection is
+/// registered in `conexoes` (the Agents panel counts and closes them there).
+pub fn start(port: u16, ctx: egui::Context, conexoes: Conexoes) -> Receiver<ControlRequest> {
     match TcpListener::bind(("127.0.0.1", port)) {
         Ok(l) => {
             // Loopback TCP cannot tell local users apart, so issue an unguessable per-session
@@ -77,7 +79,7 @@ pub fn start(port: u16, ctx: egui::Context) -> Receiver<ControlRequest> {
             if let Ok(path) = cadcraft_mcp::control_token::token_path(port) {
                 log::info!("control server listening on 127.0.0.1:{port} (token in {})", path.display());
             }
-            serve_listener(l, Limits::default(), ctx, token)
+            serve_listener(l, Limits::default(), ctx, token, conexoes)
         }
         Err(e) => {
             log::error!("control server failed to bind 127.0.0.1:{port}: {e}");
@@ -97,9 +99,9 @@ fn accepted<T>(incoming: impl Iterator<Item = std::io::Result<T>>, mut wait: imp
 }
 
 /// Accept connections on `listener` under `limits`; requests arrive on the returned receiver.
-fn serve_listener(listener: TcpListener, limits: Limits, ctx: egui::Context, token: Arc<String>) -> Receiver<ControlRequest> {
+fn serve_listener(listener: TcpListener, limits: Limits, ctx: egui::Context, token: Arc<String>, conexoes: Conexoes) -> Receiver<ControlRequest> {
     let (tx, rx) = sync_channel::<ControlRequest>(limits.queue.max(1));
-    std::thread::spawn(move || accept_loop(listener, tx, ctx, limits, token));
+    std::thread::spawn(move || accept_loop(listener, tx, ctx, limits, token, conexoes));
     rx
 }
 
@@ -114,7 +116,7 @@ impl Drop for Slot {
 }
 
 /// Accept clients within the connection limit and give each worker the same session token.
-fn accept_loop(listener: TcpListener, tx: SyncSender<ControlRequest>, ctx: egui::Context, limits: Limits, token: Arc<String>) {
+fn accept_loop(listener: TcpListener, tx: SyncSender<ControlRequest>, ctx: egui::Context, limits: Limits, token: Arc<String>, conexoes: Conexoes) {
     let open = Arc::new(AtomicUsize::new(0));
     let budget = Budget::new(limits.total_bytes);
     for mut stream in accepted(listener.incoming(), || std::thread::sleep(ACCEPT_RETRY)) {
@@ -129,9 +131,10 @@ fn accept_loop(listener: TcpListener, tx: SyncSender<ControlRequest>, ctx: egui:
         let ctx = ctx.clone();
         let token = Arc::clone(&token);
         let budget = budget.clone();
+        let conexoes = conexoes.clone();
         let _ = std::thread::Builder::new().spawn(move || {
             let _slot = slot;
-            serve(stream, &tx, &ctx, limits, &token, budget);
+            serve(stream, &tx, &ctx, limits, &token, budget, &conexoes);
         });
     }
 }
@@ -238,6 +241,8 @@ enum Line<'a> {
         /// peer turn a flat array into many owned JSON values.
         params: Option<&'a serde_json::value::RawValue>,
         token: Option<String>,
+        /// Obras CAD: who sent it (`{"id", "name"}`), left as text until the token is checked.
+        session: Option<&'a serde_json::value::RawValue>,
     },
     Blank,
     /// Not a request: reply with this error and close the connection.
@@ -277,7 +282,7 @@ fn parse_line(bytes: &[u8]) -> Line<'_> {
         },
         Some(_) => return Line::Reject(format!("`id` is longer than {MAX_ID_BYTES} bytes; closing the connection")),
     };
-    Line::Request { id, method, params: obj.params, token: string(obj.token) }
+    Line::Request { id, method, params: obj.params, token: string(obj.token), session: obj.session }
 }
 
 /// The request object's own keys, each value kept as JSON text. Other keys are skipped without
@@ -289,6 +294,7 @@ struct Fields<'a> {
     method: Option<&'a serde_json::value::RawValue>,
     params: Option<&'a serde_json::value::RawValue>,
     token: Option<&'a serde_json::value::RawValue>,
+    session: Option<&'a serde_json::value::RawValue>,
 }
 
 impl<'de> serde::Deserialize<'de> for Fields<'de> {
@@ -300,6 +306,7 @@ impl<'de> serde::Deserialize<'de> for Fields<'de> {
             Method,
             Params,
             Token,
+            Session,
             #[serde(other)]
             Other,
         }
@@ -317,6 +324,7 @@ impl<'de> serde::Deserialize<'de> for Fields<'de> {
                         Key::Method => &mut fields.method,
                         Key::Params => &mut fields.params,
                         Key::Token => &mut fields.token,
+                        Key::Session => &mut fields.session,
                         Key::Other => {
                             map.next_value::<serde::de::IgnoredAny>()?;
                             continue;
@@ -340,11 +348,16 @@ fn is_http_request_line(text: &str) -> bool {
 
 /// Serve bounded JSON lines, authenticating each request before enqueueing it for the UI.
 /// Invalid credentials close the connection; queue and reply limits report whether a request ran.
-fn serve(stream: TcpStream, tx: &SyncSender<ControlRequest>, ctx: &egui::Context, limits: Limits, token: &str, budget: Budget) {
+fn serve(stream: TcpStream, tx: &SyncSender<ControlRequest>, ctx: &egui::Context, limits: Limits, token: &str, budget: Budget, conexoes: &Conexoes) {
     if stream.set_read_timeout(Some(limits.idle_timeout)).is_err() || stream.set_write_timeout(Some(limits.write_timeout)).is_err() {
         return;
     }
     let Ok(read) = stream.try_clone() else { return };
+    // Obras CAD: the connection in the registry, so "Desligar este agente" can close it.
+    let Ok(closer) = stream.try_clone() else { return };
+    let conexao = conexoes.abrir(Box::new(move || {
+        let _ = closer.shutdown(std::net::Shutdown::Both);
+    }));
     let mut out = stream;
     let mut reader = BufReader::new(read);
     let mut buf = Vec::new();
@@ -368,7 +381,7 @@ fn serve(stream: TcpStream, tx: &SyncSender<ControlRequest>, ctx: &egui::Context
             Ok(true) => match parse_line(&buf) {
                 Line::Blank => continue,
                 Line::Reject(e) => e,
-                Line::Request { id, method, params, token: given } => {
+                Line::Request { id, method, params, token: given, session } => {
                     // Authenticate the peer before dispatching: loopback TCP does not identify the
                     // OS user, so only a client holding the owner-only session token may drive the
                     // desktop user's commands (CWE-306).
@@ -391,7 +404,12 @@ fn serve(stream: TcpStream, tx: &SyncSender<ControlRequest>, ctx: &egui::Context
                             break;
                         }
                     };
+                    // Obras CAD: the session that sent it, or this connection's own.
+                    let session = session.and_then(|r| serde_json::from_str::<Value>(r.get()).ok());
+                    let sessao = Identidade::do_pedido(session.as_ref(), conexao.numero());
+                    conexao.associar(&sessao.id);
                     let (req, pending) = ControlRequest::new(method, params);
+                    let req = req.com_sessao(sessao);
                     let mut r = match tx.try_send(req) {
                         Ok(()) => {
                             ctx.request_repaint();
@@ -462,7 +480,7 @@ mod tests {
     #[test]
     fn params_are_decoded_only_as_text_by_the_parser() {
         let line = br#"{"id":7,"method":"m","token":"t","params":[1,2,{"a":[3]}],"extra":null}"#;
-        let Line::Request { id, method, params, token } = parse_line(line) else { panic!("a request") };
+        let Line::Request { id, method, params, token, .. } = parse_line(line) else { panic!("a request") };
         assert_eq!((id, method.as_str(), token.as_deref()), (json!(7), "m", Some("t")));
         assert_eq!(params.map(|p| p.get()), Some(r#"[1,2,{"a":[3]}]"#));
         assert!(matches!(parse_line(b"[1,2,3]"), Line::Reject(e) if e.contains("expected a JSON object")));
@@ -483,7 +501,7 @@ mod tests {
             line.push_str(&format!(r#""k{i}":{i},"#));
         }
         line.push_str(r#""method":"m","params":{"a":1},"params":[2],"token":"t"}"#);
-        let Line::Request { id, method, params, token } = parse_line(line.as_bytes()) else { panic!("a request") };
+        let Line::Request { id, method, params, token, .. } = parse_line(line.as_bytes()) else { panic!("a request") };
         assert_eq!((id, method.as_str(), token.as_deref()), (Value::Null, "m", Some("t")));
         assert_eq!(params.map(|p| p.get()), Some("[2]"));
     }
@@ -509,7 +527,7 @@ mod tests {
     fn serve_with(limits: Limits) -> (std::net::SocketAddr, Receiver<ControlRequest>) {
         let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
         let addr = listener.local_addr().unwrap();
-        (addr, serve_listener(listener, limits, egui::Context::default(), Arc::new(TEST_TOKEN.to_string())))
+        (addr, serve_listener(listener, limits, egui::Context::default(), Arc::new(TEST_TOKEN.to_string()), Conexoes::default()))
     }
 
     /// The control server on a loopback port, with a stand-in UI that echoes each method.

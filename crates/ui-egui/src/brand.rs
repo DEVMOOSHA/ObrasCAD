@@ -63,6 +63,8 @@ pub struct ContaObras {
     pub origem: Option<String>,
     /// O que o menu Obras pediu; o app desktop atende e limpa.
     pub pedido: Option<PedidoObras>,
+    /// A origem de cada aba que veio do Obras, pelo `uid` do desenho (os agentes a veem em `documents.list`).
+    pub origens: std::collections::HashMap<u64, String>,
 }
 
 /// Os pedidos do menu Obras ao app desktop.
