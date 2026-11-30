@@ -11,6 +11,10 @@ default-run = "cadcraft"
 [lints]
 workspace = true
 
+[features]
+# Obras CAD: the original's self-update helper and update check (see crates/ui-egui). Off by default.
+updater = ["dep:craft-update", "cadcraft-ui-egui/updater"]
+
 [dependencies]
 cadcraft-engine = { workspace = true }
 cadcraft-ui-egui = { workspace = true }
@@ -30,6 +34,10 @@ chrono = { workspace = true }
 # Already in Cargo.lock through eframe; same version so nothing is built twice.
 ron = "0.12"
 
+[dev-dependencies]
+# Obras CAD: the sign-in screen, end to end against an Obras server (conta_obras.rs, an ignored test).
+egui_kittest = { workspace = true, features = ["wgpu", "snapshot"] }
+
 [build-dependencies]
 winresource = "0.1"
 
@@ -41,7 +49,11 @@ winit = { version = "0.30", default-features = false, features = ["x11"] }
 zbus = { version = "=5.19.0", default-features = false, features = ["async-io", "blocking-api"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-craft-update = { workspace = true }
+craft-update = { workspace = true, optional = true }
+# Obras CAD: entrar com a conta do Obras (conta_obras.rs). Desktop only, like the updater was.
+obras-conta = { path = "../../crates/obras-conta" }
+# Decodes the app icon for the sign-in screen (conta_obras.rs). Already in Cargo.lock through cadcraft-ui-egui.
+image = { workspace = true }
 rfd = { workspace = true }
 sys-locale = "0.3"
 

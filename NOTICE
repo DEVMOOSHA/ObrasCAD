@@ -3,9 +3,15 @@ Copyright (c) 2026 ArtCraft Team and the CADCraft contributors.
 Licensed under the MIT License or the Apache License, Version 2.0, at your option
 (LICENSE-MIT, LICENSE-APACHE).
 
-The ArtCraft name, wordmark and logos in docs/brand/ are trademarks of the ArtCraft Team. They are
-not open source and are not covered by the license above; their terms are in
-docs/brand/LICENSE-brand.txt.
+Obras CAD
+Este programa é uma versão modificada do CADCraft, feita para o Obras (https://obras.eng.br):
+outro nome, outros ícones e outro id (br.eng.obras.cad), sem o atualizador do original, com a
+entrada pela conta do Obras e com instaladores próprios. Baseado no CADCraft, da equipe ArtCraft
+(https://github.com/storytold/cadcraft). As modificações seguem a mesma licença (MIT OR Apache-2.0).
+
+O nome, o logotipo e as marcas ArtCraft pertencem à equipe ArtCraft, não são de código aberto e
+foram retirados desta versão, como pedem os termos de uso das marcas do original. O Obras CAD não é
+feito, patrocinado nem endossado pela equipe ArtCraft.
 
 Third-party material
 

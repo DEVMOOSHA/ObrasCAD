@@ -19,6 +19,7 @@ mod apple_events;
 #[cfg(test)]
 mod build_channel;
 mod build_flavor;
+mod conta_obras;
 mod control_server;
 mod desktop_theme;
 mod env;
@@ -47,6 +48,8 @@ use cadcraft_ui_egui::{CadApp, Pick, Services, i18n};
 
 struct App {
     cad: CadApp,
+    /// Obras CAD: the Obras account, which unlocks the app (`conta_obras`).
+    conta: conta_obras::ContaObras,
     spacemouse: spacemouse::SpaceMouse,
     /// The desktop's light/dark choice where winit reports none (Linux, the BSDs).
     desktop_theme: desktop_theme::DesktopTheme,
@@ -100,9 +103,15 @@ fn follow_desktop(raw: &mut egui::RawInput, desktop: Option<egui::Theme>) {
 impl eframe::App for App {
     /// eframe logic callback: syncs the OS animation setting and runs `CadApp::logic`; when the pass index is 0 (the first pass or a hidden tick) it also installs/polls the macOS native menu, polls the spacemouse and persists the workspace; a quit request closes the viewport.
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        // Obras CAD: first, so the control channel, the menus and the UI see whether the account unlocks the app.
+        self.conta.sincronizar(&mut self.cad);
+        let liberado = self.conta.liberado();
         self.cad.system_animations = self.system_animations.current();
-        // Files another launch handed over open as tabs here, and the window comes forward.
-        if let Some(server) = &self.single_instance {
+        // Files another launch handed over open as tabs here, and the window comes forward. Obras CAD: they wait while
+        // the app is locked.
+        if let Some(server) = &self.single_instance
+            && liberado
+        {
             let paths = server.take_paths();
             if !paths.is_empty() {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
@@ -114,7 +123,9 @@ impl eframe::App for App {
         }
         // Drawings and quit requests from Finder, the Dock and `open -a` (macOS).
         #[cfg(target_os = "macos")]
-        apple_events::poll(&self.apple_events, &mut self.cad, ctx);
+        if liberado {
+            apple_events::poll(&self.apple_events, &mut self.cad, ctx);
+        }
         // Consume control/open/screenshot queues and time-based autosave, including hidden ticks.
         self.cad.guarded_logic(ctx);
         // Host frame work runs here, once per frame, and so also on a hidden logic-only tick (which
@@ -131,7 +142,9 @@ impl eframe::App for App {
                     m.poll(&mut self.cad, ctx);
                 }
             }
-            self.spacemouse.poll(&mut self.cad, ctx);
+            if liberado {
+                self.spacemouse.poll(&mut self.cad, ctx);
+            }
             // After `cad.logic`, so a control command's workspace change is saved in the same frame.
             self.persist_workspace(Some(ctx));
         }
@@ -149,7 +162,14 @@ impl eframe::App for App {
     }
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         cadcraft_ui_egui::framework::before_ui(ui.ctx(), &*frame);
+        // Obras CAD: until the Obras account unlocks the app, the window shows only the sign-in screen; the CAD
+        // interface is not drawn, so no key or click reaches the drawing.
+        if !self.conta.liberado() {
+            self.conta.tela_de_bloqueio(ui, self.cad.integrated_titlebar);
+            return;
+        }
         self.cad.guarded_ui(ui);
+        self.conta.aviso_de_versao(ui.ctx());
     }
     /// A normal exit: the workspace is saved, and this run's autosave files are not needed (a
     /// crash leaves them for recovery).
@@ -472,7 +492,8 @@ fn main() -> eframe::Result {
     let logger = logging::install();
     // The update helper relaunches this binary after a self-update; it runs and exits here. A
     // nightly build is updated by the Launcher only, so it never finishes a stable helper.
-    #[cfg(not(target_arch = "wasm32"))]
+    // Obras CAD: only with the `updater` feature, off by default.
+    #[cfg(all(not(target_arch = "wasm32"), feature = "updater"))]
     if !is_nightly()
         && let Some(done) = craft_update::self_update::finish(&cadcraft_ui_egui::UPDATE_APP, &arguments)
     {
@@ -661,6 +682,8 @@ fn main() -> eframe::Result {
             if let Some(dir) = &vars.config_dir {
                 app.enable_autosave(&dir.join("autosave"));
                 // A nightly build is updated by the Launcher, never by the app's own update check.
+                // Obras CAD: only with the `updater` feature, off by default.
+                #[cfg(feature = "updater")]
                 if !is_nightly() {
                     app.enable_update_check();
                 }
@@ -710,9 +733,14 @@ fn main() -> eframe::Result {
             let desktop_theme = desktop_theme::DesktopTheme::start(move || ctx.request_repaint());
             let ctx = cc.egui_ctx.clone();
             let system_animations = system_animations::SystemAnimations::start(move || ctx.request_repaint());
+            // Obras CAD: the account file (`conta-obras.json`) sits in the settings folder; the secrets in the system's
+            // keychain.
+            let pasta_da_conta = vars.config_dir.clone().unwrap_or_else(|| std::env::temp_dir().join(cadcraft_ui_egui::brand::PROFILE_FOLDER));
+            let conta = conta_obras::ContaObras::iniciar(&cc.egui_ctx, pasta_da_conta);
             Ok(Box::new(App {
                 desktop_theme,
                 system_animations,
+                conta,
                 cad: app,
                 spacemouse: spacemouse::SpaceMouse::start(cc.egui_ctx.clone()),
                 workspace,

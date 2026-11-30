@@ -308,6 +308,11 @@ fn key_from(name: &str) -> Option<egui::Key> {
 }
 
 pub fn handle(app: &mut CadApp, ctx: &egui::Context, req: &ControlRequest) -> Outcome {
+    // Obras CAD: while the Obras account has not unlocked the app, only the health check and a picture of the
+    // lock screen answer (`brand::BLOQUEADO`).
+    if app.obras.bloqueado && !matches!(req.method.as_str(), "ping" | "ui.screenshot") {
+        return err(crate::brand::BLOQUEADO);
+    }
     let out = handle_request(app, ctx, req);
     // A command the request ran may have asked for a bar (MENUBAR, TOOLBAR): apply it before
     // the next request, so a later query or `ui.set` sees the bars as they are now.

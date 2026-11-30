@@ -1,0 +1,26 @@
+[package]
+name = "obras-conta"
+description = "Obras CAD: entrar com a conta do Obras (obras.eng.br): login OAuth 2.1 com PKCE pelo navegador, liberação do programa e o MCP do Obras"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version = "1.95"
+publish = false
+
+[lints]
+workspace = true
+
+# Só no app desktop: o build do navegador (cadcraft-web) não depende deste crate.
+[dependencies]
+# As versões que já estavam no Cargo.lock (ureq 3.5, base64 0.22, ring 0.17, url, webbrowser).
+base64 = "0.22"
+ring = "0.17"
+serde = { workspace = true }
+serde_json = { workspace = true }
+# Como o craft-update do original: TLS com o ring e os certificados do sistema (redes de prefeitura
+# com certificado próprio funcionam), sem a lista embutida do webpki-roots.
+ureq = { version = "3.4", default-features = false, features = ["rustls-no-provider", "_ring", "gzip", "platform-verifier"] }
+url = "2"
+webbrowser = "1"
+# O cofre do sistema: Chaveiro (Mac), Gerenciador de Credenciais (Windows), keyutils (Linux). MIT OR Apache-2.0.
+keyring = { version = "3", features = ["apple-native", "windows-native", "linux-native"] }

@@ -27,7 +27,15 @@ pub struct NativeMenu {
     recent: Vec<String>,
     counter: usize,
     events: mpsc::Receiver<MenuEvent>,
+    /// Obras CAD: who signed in to Obras (read only) and signing out, in the app menu.
+    obras_conta: MenuItem,
+    obras_sair: MenuItem,
+    /// The account the two items show now (`None` before the first poll).
+    obras_mostrada: Option<Option<String>>,
 }
+
+/// The app menu's item that signs out of the Obras account.
+const OBRAS_SAIR: &str = "cc-obras-sair";
 
 /// Accelerator for "Cmd+Shift+S" (modifier-less shortcuts stay in the app so typing works).
 fn accel(sc: &str) -> Option<Accelerator> {
@@ -53,9 +61,9 @@ impl NativeMenu {
         let language = app.language();
         let mut submenus = Vec::new();
         let mut counter = 0usize;
-        let app_menu = Submenu::new("CADCraft", true);
+        let app_menu = Submenu::new(cadcraft_ui_egui::brand::APP_NAME, true);
         let about = MenuItem::with_id("cc-about", i18n::tr(language, "About CADCraft"), true, None);
-        let discord = MenuItem::with_id("cc-discord", i18n::tr(language, "Join the ArtCraft Discord…"), true, None);
+        // Obras CAD: no ArtCraft Discord item (the ArtCraft brand is not used in this fork).
         let predefined = vec![
             ("Services", PredefinedMenuItem::services(Some(i18n::tr(language, "Services")))),
             ("Hide CADCraft", PredefinedMenuItem::hide(Some(i18n::tr(language, "Hide CADCraft")))),
@@ -64,7 +72,18 @@ impl NativeMenu {
         ];
         // The Mac place for preferences: CADCraft ▸ Settings… (⌘,) opens the Options dialog.
         let settings = MenuItem::with_id("cc-settings", i18n::tr(language, "Settings..."), true, accel("Cmd+Comma"));
-        let _ = app_menu.append_items(&[&about, &discord, &PredefinedMenuItem::separator(), &settings, &PredefinedMenuItem::separator()]);
+        // Obras CAD: the Obras account, under About (`poll` keeps the two items current).
+        let obras_conta = MenuItem::with_id("cc-obras-conta", "Conta do Obras", false, None);
+        let obras_sair = MenuItem::with_id(OBRAS_SAIR, "Sair da conta do Obras", false, None);
+        let _ = app_menu.append_items(&[
+            &about,
+            &PredefinedMenuItem::separator(),
+            &obras_conta,
+            &obras_sair,
+            &PredefinedMenuItem::separator(),
+            &settings,
+            &PredefinedMenuItem::separator(),
+        ]);
         for (label, item) in &predefined {
             let _ = app_menu.append(item);
             if ["Services", "Show All"].contains(label) {
@@ -74,10 +93,11 @@ impl NativeMenu {
         let quit = MenuItem::with_id(craft_quit::QUIT_MENU_ID, i18n::tr(language, "Quit CADCraft"), true, accel("Cmd+Q"));
         let _ = app_menu.append(&quit);
         items.insert("cc-about".into(), ("ui.dialog.about".into(), "About CADCraft".into(), about));
-        items.insert("cc-discord".into(), ("ui.discord".into(), "Join the ArtCraft Discord…".into(), discord));
         items.insert("cc-settings".into(), ("options".into(), "Settings...".into(), settings));
         let _ = menu.append(&app_menu);
-        for (title, entries) in menus::tree(app) {
+        for (title, mut entries) in menus::tree(app) {
+            // The Obras account lives in the app menu above, not in Help.
+            entries.retain(|e| !matches!(e, Entry::Item { id, .. } if cadcraft_ui_egui::brand::item_da_conta(id)));
             let sub = Submenu::new(i18n::tr_menu(language, &title), true);
             build(&sub, &entries, &mut items, &mut submenus, &mut counter, language);
             let _ = menu.append(&sub);
@@ -95,6 +115,9 @@ impl NativeMenu {
             recent: app.ui.recent_files.clone(),
             counter,
             events,
+            obras_conta,
+            obras_sair,
+            obras_mostrada: None,
         }
     }
 
@@ -116,21 +139,28 @@ impl NativeMenu {
         build(&sub, &menus::recent_entries(app), &mut self.items, &mut self.submenus, &mut self.counter, self.language);
     }
 
-    /// Drain queued menu events into commands (Discord opens externally), rebuild Open Recent, retranslate on a language change and refresh enablement when 300 ms have elapsed.
+    /// Drain queued menu events into commands, rebuild Open Recent, retranslate on a language change and refresh enablement when 300 ms have elapsed.
     pub fn poll(&mut self, app: &mut CadApp, ctx: &egui::Context) {
         while let Ok(ev) = self.events.try_recv() {
             if craft_quit::on_menu_event(ctx, ev.id.as_ref()) {
                 ctx.request_repaint();
+            } else if app.obras.bloqueado {
+                // Obras CAD: locked by the Obras account, the menu never reaches the drawing (Quit, above, still works).
+            } else if ev.id.as_ref() == OBRAS_SAIR {
+                app.obras.sair_pedido = true;
+                ctx.request_repaint();
             } else if let Some((cmd, _, _)) = self.items.get(ev.id.as_ref()) {
-                if cmd == "ui.discord" {
-                    ctx.open_url(egui::OpenUrl::new_tab("https://discord.gg/artcraft"));
-                } else {
-                    menus::activate_native(app, ctx, &cmd.clone());
-                }
+                menus::activate_native(app, ctx, &cmd.clone());
                 ctx.request_repaint();
             }
         }
         self.refresh_recent(app);
+        if self.obras_mostrada.as_ref() != Some(&app.obras.rotulo) {
+            let quem = app.obras.rotulo.as_deref().unwrap_or("não conectada");
+            self.obras_conta.set_text(format!("Conta do Obras: {quem}"));
+            self.obras_sair.set_enabled(app.obras.rotulo.is_some());
+            self.obras_mostrada = Some(app.obras.rotulo.clone());
+        }
         let language = app.language();
         if self.language != language {
             self.language = language;

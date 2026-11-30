@@ -126,7 +126,8 @@ pub const UI_COMMANDS: &[(&str, &str, &[&str], Option<&str>)] = &[
     ("ui.dialog.qselect", "Quick Select...", &[], None),
     ("ui.dialog.parameters", "Parameters Manager", &["Window", "Parameters Manager"], None),
     ("ui.dialog.dsettings", "Drafting Settings...", &[], None),
-    #[cfg(not(target_arch = "wasm32"))]
+    // Obras CAD: only with the `updater` feature (the original's update check), off by default.
+    #[cfg(all(not(target_arch = "wasm32"), feature = "updater"))]
     ("ui.updates.check", "Check for Updates…", &["Help", "Check for Updates…"], None),
     ("ui.dialog.about", "About CADCraft", &["Help", "About CADCraft"], None),
     ("ui.dialog.commands", "Command Reference", &["Help", "CADCraft Help"], Some("F1")),
@@ -151,6 +152,10 @@ pub fn run_ui_command(app: &mut CadApp, id: &str, params: &Value) -> Option<Resu
 }
 
 fn route_ui_subsystems(app: &mut CadApp, id: &str, params: &Value) -> Option<Result<Value, String>> {
+    // Obras CAD: the Obras account's Help items (`brand.rs`).
+    if let Some(result) = crate::brand::route(app, id) {
+        return Some(result);
+    }
     if let Some(result) = crate::spacemouse::route(app, id, params) {
         return Some(result);
     }
@@ -555,7 +560,7 @@ fn run_ui_command_inner(app: &mut CadApp, id: &str, params: &Value) -> Option<Re
             app.ui.dialog = Some(id.trim_start_matches("ui.dialog.").to_string());
             Ok(Value::Null)
         }
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(not(target_arch = "wasm32"), feature = "updater"))]
         "ui.updates.check" => {
             crate::updates_ui::check_now(app);
             Ok(Value::Null)
@@ -748,6 +753,8 @@ pub fn tree(app: &CadApp) -> Vec<(String, Vec<Entry>)> {
             order(entries, &r.children);
         }
     }
+    // Obras CAD: who signed in to Obras, and signing out, at the end of Help (`brand.rs`).
+    crate::brand::menu(app, &mut out);
     out
 }
 
