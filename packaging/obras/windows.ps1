@@ -7,9 +7,14 @@
     ObrasCAD-Windows.msi            instalador (Program Files\Obras CAD, atalhos no Iniciar e na área de trabalho)
     ObrasCAD-Windows-portatil.zip   pasta "Obras CAD" com ObrasCAD.exe, roda sem instalar
 
-  Sem assinatura: na primeira abertura o Windows pode mostrar "O Windows protegeu o computador"
-  (Mais informações > Executar assim mesmo). O C runtime vai dentro do .exe (+crt-static), então
-  não precisa do Visual C++ redistribuível.
+  Assinatura (docs/obras/assinatura.md): o .exe e o .msi são assinados pelo packaging/windows/sign.ps1
+  do original quando há os segredos (Azure Trusted Signing: AZURE_TENANT_ID, AZURE_CLIENT_ID,
+  AZURE_CLIENT_SECRET, AZURE_SIGNING_ENDPOINT, AZURE_SIGNING_ACCOUNT, AZURE_CERT_PROFILE; ou um PFX:
+  WINDOWS_CERTIFICATE, WINDOWS_CERTIFICATE_PASSWORD). Sem eles, seguem sem assinatura, e na primeira
+  abertura o Windows pode mostrar "O Windows protegeu o computador" (Mais informações > Executar assim
+  mesmo). O C runtime vai dentro do .exe (+crt-static), então não precisa do Visual C++ redistribuível.
+
+  -SoCompilar só compila (o CI compila sem os segredos e assina num passo à parte, com -SemCompilar).
 
   Precisa: Rust (MSVC), o Windows SDK (rc.exe, para o ícone do .exe) e o WiX v5 com a extensão de
   interface:
@@ -21,8 +26,9 @@
 .EXAMPLE
   pwsh packaging/obras/windows.ps1
   pwsh packaging/obras/windows.ps1 -SemCompilar
+  pwsh packaging/obras/windows.ps1 -SoCompilar
 #>
-param([switch] $SemCompilar)
+param([switch] $SemCompilar, [switch] $SoCompilar)
 $ErrorActionPreference = 'Stop'
 $Root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 
@@ -77,6 +83,11 @@ if (-not $SemCompilar) {
   $env:CADCRAFT_REQUIRE_WINRES = '1'
   Invoke-Native "cargo build ($Target)" { cargo build --release --locked -p cadcraft --target $Target }
 }
+if ($SoCompilar) { return }
+# O que o Windows mostra na assinatura (packaging/windows/sign.ps1).
+$env:SIGN_DESCRIPTION = 'Obras CAD'
+$env:SIGN_URL = 'https://obras.eng.br'
+$Sign = Join-Path $Root 'packaging\windows\sign.ps1'
 $Built = Join-Path $TargetDir "$Target\release\cadcraft.exe"
 if (-not (Test-Path -LiteralPath $Built)) { throw "$Built não existe; rode sem -SemCompilar" }
 
@@ -109,6 +120,8 @@ if (-not $p.WaitForExit(120000)) { $p.Kill(); throw 'ObrasCAD.exe --version não
 if ($p.ExitCode -ne 0) { throw "ObrasCAD.exe --version terminou com o código $($p.ExitCode)" }
 Get-Content -LiteralPath $out
 Remove-Item -LiteralPath $out
+# Assina o .exe que vai no MSI e no portátil (sem os segredos, avisa e segue sem assinatura).
+& $Sign (Join-Path $Stage 'ObrasCAD.exe')
 
 # ---- MSI ---------------------------------------------------------------------------------------
 $License = Join-Path $Stage 'licenca.rtf'
@@ -135,6 +148,7 @@ Invoke-Native 'wix build' {
     -o $Msi
 }
 Remove-Item -Force -ErrorAction SilentlyContinue ([IO.Path]::ChangeExtension($Msi, '.wixpdb'))
+& $Sign $Msi
 
 # ---- zip portátil ------------------------------------------------------------------------------
 $Portable = Join-Path $TargetDir 'obras-windows-portatil\Obras CAD'

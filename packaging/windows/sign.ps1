@@ -84,7 +84,10 @@ if (-not $haveCert -and -not $haveAzure) {
 }
 
 $script:SignTool = Find-SignTool
-$common = @('sign', '/v', '/fd', 'SHA256', '/td', 'SHA256', '/d', 'CADCraft', '/du', 'https://github.com/storytold/cadcraft')
+# Obras CAD: SIGN_DESCRIPTION and SIGN_URL name the fork in the signature (what Windows shows).
+$description = if ($env:SIGN_DESCRIPTION) { $env:SIGN_DESCRIPTION } else { 'CADCraft' }
+$infoUrl = if ($env:SIGN_URL) { $env:SIGN_URL } else { 'https://github.com/storytold/cadcraft' }
+$common = @('sign', '/v', '/fd', 'SHA256', '/td', 'SHA256', '/d', $description, '/du', $infoUrl)
 $tmp = Join-Path ([IO.Path]::GetTempPath()) "cadcraft-sign-$PID"
 New-Item -ItemType Directory -Force -Path $tmp | Out-Null
 
