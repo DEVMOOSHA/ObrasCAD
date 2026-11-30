@@ -5,6 +5,11 @@ dist = "../../dist/web"
 public_url = "./"
 filehash = true
 
+# Obras CAD: a versão do wasm-opt fixa (o Trunk a baixa do release do binaryen), para o tamanho do
+# .wasm não mudar de um build para outro. packaging/obras/web.sh confere que ela rodou.
+[tools]
+wasm_opt = "version_131"
+
 [serve]
 addresses = ["127.0.0.1"]
 port = 8771
