@@ -344,7 +344,8 @@ APPRUN
   echo "wrote $OUT"
   if [[ -s "$OUT.zsync" ]]; then
     echo "wrote $OUT.zsync"
-  else
+  elif [[ ${#UPDATE_ARGS[@]} -gt 0 ]]; then
+    # Obras CAD: without update information there is no .zsync to miss.
     warn "zsyncmake not found, so $OUT.zsync was not written; AppImage delta updates need it"
   fi
 fi
