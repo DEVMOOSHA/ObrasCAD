@@ -13,7 +13,7 @@
 #                                                        como ícone da aba
 #   assets/app-icon/cadcraft-1024.png                    a matriz em 1024 px
 #   assets/app-icon/cadcraft-256.png, cadcraft-64.png    janela e Sobre no Linux
-#   assets/app-icon/hicolor/<N>x<N>/apps/ai.storyteller.cadcraft.png   16 a 512 px (Linux; o de
+#   assets/app-icon/hicolor/<N>x<N>/apps/br.eng.obras.cad.png   16 a 512 px (Linux; o de
 #                                                        128 px também vai dentro do programa)
 #   assets/app-icon/cadcraft-macos-512.png               a versão com a margem do Mac
 #   assets/app-icon/cadcraft.icns                        o ícone do app no Mac
@@ -26,7 +26,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 APP_ICON="$ROOT/assets/app-icon"
 WEB="$ROOT/assets/obras-cad"
-ID="ai.storyteller.cadcraft"
+ID="br.eng.obras.cad"
 CHROME="${CHROME:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}"
 
 SVG="${1:-}"

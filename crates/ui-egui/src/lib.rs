@@ -13,7 +13,7 @@
 /// `updater` feature, off by default (it looks for the original's releases).
 #[cfg(all(not(target_arch = "wasm32"), feature = "updater"))]
 pub const UPDATE_APP: craft_update::app::App = craft_update::app::App {
-    icon_png: Some(include_bytes!("../../../assets/app-icon/hicolor/128x128/apps/ai.storyteller.cadcraft.png")),
+    icon_png: Some(include_bytes!("../../../assets/app-icon/hicolor/128x128/apps/br.eng.obras.cad.png")),
     accent: Some([0x3e, 0xa6, 0xe8]),
     ..craft_update::suite::CADCRAFT
 };

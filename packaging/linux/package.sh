@@ -17,7 +17,7 @@ set -euo pipefail
 # shellcheck source=../env.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../env.sh"
 HERE="$ROOT/packaging/linux"
-APP_ID=ai.storyteller.cadcraft
+APP_ID=br.eng.obras.cad
 
 SKIP_BUILD=0
 FORMATS="appimage deb rpm tar"
@@ -330,6 +330,12 @@ APPRUN
     # zsync update metadata at pre-release tags rather than stable `latest`.
     UPDATE_INFO="gh-releases-zsync|${REPO%%/*}|${REPO#*/}|latest-pre|cadcraft-*-linux-$ARCH.AppImage.zsync"
     UPDATE_ARGS=(-u "$UPDATE_INFO")
+  fi
+  # Obras CAD: APPIMAGE_UPDATE_INFO replaces the update information; empty leaves it out (the Obras
+  # announces new versions itself, and its releases carry no .zsync).
+  if [[ "${APPIMAGE_UPDATE_INFO+x}" == x ]]; then
+    UPDATE_ARGS=()
+    if [[ -n "$APPIMAGE_UPDATE_INFO" ]]; then UPDATE_ARGS=(-u "$APPIMAGE_UPDATE_INFO"); fi
   fi
   # Extract-and-run: works without FUSE (containers, CI). The output embeds the static runtime,
   # so users don't need libfuse2 either. With zsyncmake on the host (CI installs the zsync
