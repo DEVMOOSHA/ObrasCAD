@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AppStream metadata do Obras CAD. Modelo: packaging/linux/package.sh e o manifesto Flatpak trocam
+     @VERSION@ e @DATE@ pela versão do Cargo.toml e a data do build. -->
+<component type="desktop-application">
+  <id>br.eng.obras.cad</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT OR Apache-2.0</project_license>
+  <name>Obras CAD</name>
+  <summary>Desenhe, cote e plote desenhos 2D para as obras</summary>
+  <developer id="br.eng.obras">
+    <name>Obras (obras.eng.br)</name>
+  </developer>
+  <description>
+    <p>
+      O Obras CAD é o programa de desenho do Obras (obras.eng.br): linha de comando, precisão a
+      objetos, camadas, cotas, hachuras e blocos. Abre e salva desenhos DXF e DWG, salva revisões
+      nos documentos da obra e leva as camadas medidas ao levantamento. Baseado no CADCraft, da
+      equipe ArtCraft (código aberto, MIT OR Apache-2.0).
+    </p>
+  </description>
+  <launchable type="desktop-id">br.eng.obras.cad.desktop</launchable>
+  <icon type="stock">br.eng.obras.cad</icon>
+  <!-- Só os tipos de url que o appstream 0.15 (Ubuntu 22.04, onde o CI confere) conhece. -->
+  <url type="homepage">https://obras.eng.br</url>
+  <url type="bugtracker">https://github.com/DEVMOOSHA/ObrasCAD/issues</url>
+  <url type="help">https://github.com/DEVMOOSHA/ObrasCAD</url>
+  <categories>
+    <category>Graphics</category>
+    <category>Engineering</category>
+  </categories>
+  <keywords>
+    <keyword>CAD</keyword>
+    <keyword>desenho</keyword>
+    <keyword>DXF</keyword>
+    <keyword>DWG</keyword>
+  </keywords>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Um desenho com cotas, hachuras e camadas</caption>
+      <image>https://raw.githubusercontent.com/DEVMOOSHA/ObrasCAD/main/docs/images/ui-bracket.png</image>
+    </screenshot>
+  </screenshots>
+  <branding>
+    <color type="primary" scheme_preference="light">#c9bdf5</color>
+    <color type="primary" scheme_preference="dark">#5a3db3</color>
+  </branding>
+  <requires>
+    <display_length compare="ge">760</display_length>
+  </requires>
+  <supports>
+    <control>keyboard</control>
+    <control>pointing</control>
+    <control>tablet</control>
+  </supports>
+  <provides>
+    <binary>cadcraft</binary>
+  </provides>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="@VERSION@" date="@DATE@"/>
+  </releases>
+</component>

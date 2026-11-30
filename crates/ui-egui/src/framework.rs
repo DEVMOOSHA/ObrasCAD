@@ -83,7 +83,7 @@ pub fn install_headless(ctx: &egui::Context) {
 pub(crate) fn host() -> Arc<Host> {
     Arc::new(
         Host::builder(AppInfo { id: "cadcraft", name: crate::brand::APP_NAME, version: env!("CARGO_PKG_VERSION") })
-            .icon_png(include_bytes!("../../../assets/app-icon/hicolor/128x128/apps/ai.storyteller.cadcraft.png"))
+            .icon_png(include_bytes!("../../../assets/app-icon/hicolor/128x128/apps/br.eng.obras.cad.png"))
             .build(),
     )
 }

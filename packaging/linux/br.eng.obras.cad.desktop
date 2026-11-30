@@ -1,0 +1,17 @@
+[Desktop Entry]
+Type=Application
+Name=Obras CAD
+GenericName=Desenho assistido por computador
+GenericName[en]=Computer-Aided Design
+Comment=Desenhe, cote e plote desenhos 2D; abre arquivos DXF e DWG. Baseado no CADCraft.
+Comment[en]=Draft, dimension and plot 2D drawings; open DXF and DWG files. Based on CADCraft.
+Exec=cadcraft %F
+TryExec=cadcraft
+Icon=br.eng.obras.cad
+Terminal=false
+StartupNotify=true
+StartupWMClass=br.eng.obras.cad
+Categories=Graphics;Engineering;VectorGraphics;
+MimeType=image/vnd.dxf;image/vnd.dwg;application/x-dxf;application/acad;
+Keywords=cad;desenho;projeto;obras;dxf;dwg;engenharia;arquitetura;
+Keywords[en]=cad;drafting;dxf;dwg;drawing;engineering;architecture;

@@ -1,15 +1,22 @@
-# Obras CAD: compila o programa para Windows e Mac a partir do mesmo código.
+# Obras CAD: compila o programa para Windows, Mac e Linux, e a versão do navegador que o Obras serve
+# em /cad/, a partir do mesmo código.
 #
-# - Pull request para a main: compila os dois e guarda os instaladores nos artifacts da execução
-#   (para baixar e testar; nada é publicado).
-# - Push na main e "Run workflow" à mão: cria um release rascunho, envia os instaladores com nomes
-#   fixos (ObrasCAD-Windows.msi, ObrasCAD-Windows-portatil.zip, ObrasCAD-Mac.dmg) e publica como o
-#   mais recente ("Latest"). Ficam só as 5 últimas versões.
+# - Pull request para a main: compila tudo e guarda os arquivos nos artifacts da execução (para baixar
+#   e testar; nada é publicado), com o SHA256SUMS.txt deles.
+# - Push na main e "Run workflow" à mão: cria um release rascunho, envia os arquivos com nomes fixos
+#   (ObrasCAD-Windows.msi, ObrasCAD-Windows-portatil.zip, ObrasCAD-Mac.dmg, ObrasCAD-Linux.AppImage,
+#   ObrasCAD-Web.zip e SHA256SUMS.txt) e publica como o mais recente ("Latest"). Ficam só as 5 últimas
+#   versões.
 #
-# Só usa o GITHUB_TOKEN. Os scripts são os de packaging/obras/. Os workflows do original (ci,
-# release, nightly...) chamam storytold/craft-common-actions e ficam desligados neste fork
-# (gh workflow disable), sem apagar os arquivos, para a atualização com o original continuar limpa.
-name: Obras CAD — build Windows e Mac
+# Assinatura (docs/obras/assinatura.md): o Windows e o Mac são assinados quando os segredos existem
+# (Windows: Azure Trusted Signing ou um PFX; Mac: Developer ID, notarização e staple) e seguem sem
+# assinatura, sem falhar, quando não existem. Os segredos só chegam aos passos que assinam, nunca à
+# compilação. Fora eles, só o GITHUB_TOKEN.
+#
+# Os workflows do original (ci, release, nightly...) chamam storytold/craft-common-actions e ficam
+# desligados neste fork (gh workflow disable), sem apagar os arquivos, para a atualização com o
+# original continuar limpa.
+name: Obras CAD — build Windows, Mac, Linux e web
 
 on:
   pull_request:
@@ -70,6 +77,8 @@ jobs:
             nome: Windows
           - os: macos-15 # Apple Silicon (arm64)
             nome: Mac
+          - os: ubuntu-22.04 # x86_64; a glibc do 22.04 roda nas distribuições mais novas
+            nome: Linux
     runs-on: ${{ matrix.os }}
     timeout-minutes: 150
     env:
@@ -82,7 +91,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # As dependências git (storytold/craft-libs, egui, winit) são públicas: baixam sem credencial.
+      # As dependências git (storytold/craft-libs, egui, winit, vectorcraft) são públicas: baixam sem credencial.
       - name: Rust estável
         run: |
           rustup toolchain install stable --profile minimal --no-self-update
@@ -94,6 +103,7 @@ jobs:
           key: obras-release
           cache-on-failure: true
 
+      # ---- Windows ------------------------------------------------------------------------------------------------------
       - name: Windows – WiX v5
         if: matrix.nome == 'Windows'
         shell: pwsh
@@ -103,16 +113,62 @@ jobs:
           & "$env:USERPROFILE\.dotnet\tools\wix.exe" extension add -g WixToolset.UI.wixext/5.0.2
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Windows – instalador e portátil
+      - name: Windows – compilar
         if: matrix.nome == 'Windows'
         shell: pwsh
-        run: ./packaging/obras/windows.ps1
+        run: ./packaging/obras/windows.ps1 -SoCompilar
 
-      - name: Mac – app e DMG (Apple Silicon)
+      # Sem os segredos, o sign.ps1 avisa e o .exe e o .msi seguem sem assinatura.
+      - name: Windows – assinar e empacotar (instalador e portátil)
+        if: matrix.nome == 'Windows'
+        shell: pwsh
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_SIGNING_ENDPOINT: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          AZURE_CERT_PROFILE: ${{ secrets.AZURE_CERT_PROFILE }}
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: ./packaging/obras/windows.ps1 -SemCompilar
+
+      # ---- Mac ----------------------------------------------------------------------------------------------------------
+      - name: Mac – compilar (Apple Silicon)
         if: matrix.nome == 'Mac'
-        run: packaging/obras/mac.sh
+        run: packaging/obras/mac.sh --so-compilar
 
-      - name: Guardar os instaladores (pull request)
+      # Sem o APPLE_CERTIFICATE, o import-cert.sh avisa e o mac.sh assina ad hoc.
+      - name: Mac – certificado Developer ID
+        if: matrix.nome == 'Mac'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+        run: packaging/macos/import-cert.sh
+
+      - name: Mac – assinar, notarizar e gerar o DMG
+        if: matrix.nome == 'Mac'
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: packaging/obras/mac.sh --sem-compilar
+
+      # ---- Linux --------------------------------------------------------------------------------------------------------
+      - name: Linux – bibliotecas de compilação
+        if: matrix.nome == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pkg-config libxkbcommon-dev libwayland-dev libx11-dev \
+            libxcb1-dev libxcursor-dev libxrandr-dev libxi-dev libfontconfig1-dev libfreetype-dev libgl1-mesa-dev \
+            desktop-file-utils appstream zip
+
+      - name: Linux – AppImage (x86_64), com a conferência
+        if: matrix.nome == 'Linux'
+        run: packaging/obras/linux.sh
+
+      # ---- Saída --------------------------------------------------------------------------------------------------------
+      - name: Guardar os arquivos (pull request)
         if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@v4
         with:
@@ -127,46 +183,166 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "build-${{ github.run_number }}" dist/obras/ObrasCAD-* --repo "${{ github.repository }}" --clobber
 
+  # A versão do navegador, que o Obras serve em /cad/ (o editor de desenho do Obras a abre num iframe).
+  web:
+    name: Build Web (/cad/ do Obras)
+    needs: prep
+    if: ${{ !cancelled() && (needs.prep.result == 'success' || needs.prep.result == 'skipped') }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    env:
+      OBRAS_BUILD: ${{ github.run_number }} # vai para o VERSAO do site
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust estável com o alvo wasm32
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update --target wasm32-unknown-unknown
+          rustup default stable
+          rustc --version && cargo --version
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: obras-web
+          cache-on-failure: true
+
+      - name: Trunk
+        env:
+          TRUNK: v0.22.2
+        run: |
+          curl --proto '=https' -fsSL -o trunk.tar.gz "https://github.com/trunk-rs/trunk/releases/download/$TRUNK/trunk-x86_64-unknown-linux-gnu.tar.gz"
+          curl --proto '=https' -fsSL -o trunk.tar.gz.sha256 "https://github.com/trunk-rs/trunk/releases/download/$TRUNK/trunk-x86_64-unknown-linux-gnu.tar.gz.sha256"
+          echo "$(awk '{print $1}' trunk.tar.gz.sha256)  trunk.tar.gz" | sha256sum -c -
+          tar -xzf trunk.tar.gz -C "$HOME/.cargo/bin" trunk
+          rm -f trunk.tar.gz trunk.tar.gz.sha256
+          trunk --version
+
+      - name: Web – compilar e conferir (pt-BR, ícone, ?host=parent / cadcraft:*)
+        run: packaging/obras/web.sh --url-publica /cad/
+
+      - name: Guardar o site (pull request)
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ObrasCAD-Web
+          path: dist/obras/ObrasCAD-Web.zip
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Enviar para o rascunho da versão
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "build-${{ github.run_number }}" dist/obras/ObrasCAD-Web.zip --repo "${{ github.repository }}" --clobber
+
+  # No pull request: as somas SHA-256 de tudo que saiu, como o release terá.
+  somas:
+    name: Somas SHA-256 (pull request)
+    needs: [build, web]
+    if: ${{ github.event_name == 'pull_request' && !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: arquivos
+          merge-multiple: true
+      - name: SHA256SUMS.txt
+        run: |
+          cd arquivos
+          ls -l
+          sha256sum -- * > ../SHA256SUMS.txt
+          cat ../SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SHA256SUMS
+          path: SHA256SUMS.txt
+          retention-days: 7
+
   release:
     name: Publicar versão
-    needs: [prep, build]
-    # Publica o que ficou pronto: o Windows sai mesmo se o Mac falhar (e o contrário).
+    needs: [prep, build, web]
+    # Publica o que ficou pronto: um sistema sai mesmo se outro falhar.
     if: ${{ always() && needs.prep.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
-      - name: Publicar o release com Windows e Mac
+      - name: Somas SHA-256 dos arquivos
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: build-${{ github.run_number }}
+          REPO: ${{ github.repository }}
+        run: |
+          mkdir arquivos
+          # Sem as somas a versão ainda sai (o passo seguinte avisa o que faltou); com download pela
+          # metade, nenhuma soma (uma lista incompleta enganaria quem confere).
+          if ! gh release download "$TAG" --repo "$REPO" -D arquivos; then
+            echo "::warning::não consegui baixar os arquivos do rascunho; a versão sai sem o SHA256SUMS.txt"
+            exit 0
+          fi
+          rm -f arquivos/SHA256SUMS.txt
+          if [ -n "$(ls -A arquivos)" ]; then
+            (cd arquivos && sha256sum -- * > ../SHA256SUMS.txt)
+            cat SHA256SUMS.txt
+            gh release upload "$TAG" SHA256SUMS.txt --repo "$REPO" --clobber
+          fi
+
+      - name: Publicar o release
         env:
           GH_TOKEN: ${{ github.token }}
           MSG: ${{ github.event.head_commit.message || 'build manual' }}
           TAG: build-${{ github.run_number }}
           REPO: ${{ github.repository }}
           VERSAO: ${{ needs.prep.outputs.versao }}
+          # Assinado quando os segredos existem (o mesmo teste dos passos de assinatura).
+          WINDOWS_ASSINADO: ${{ secrets.WINDOWS_CERTIFICATE != '' || (secrets.AZURE_TENANT_ID != '' && secrets.AZURE_CLIENT_ID != '' && secrets.AZURE_CLIENT_SECRET != '' && secrets.AZURE_SIGNING_ENDPOINT != '' && secrets.AZURE_SIGNING_ACCOUNT != '' && secrets.AZURE_CERT_PROFILE != '') }}
+          MAC_NOTARIZADO: ${{ secrets.APPLE_CERTIFICATE != '' && secrets.APPLE_ID != '' && secrets.APPLE_PASSWORD != '' && secrets.APPLE_TEAM_ID != '' }}
         run: |
           ARQ=$(gh release view "$TAG" --repo "$REPO" --json assets -q '.assets[].name' || true)
           echo "$ARQ"
           if [ -z "$ARQ" ] || [ "${{ needs.build.result }}" = "cancelled" ]; then
             gh release delete "$TAG" --repo "$REPO" --yes || true
-            echo "nenhum instalador gerado (ou build cancelado)"
+            echo "nenhum arquivo gerado (ou build cancelado)"
             exit 1
           fi
           FALTA=""
           echo "$ARQ" | grep -qx "ObrasCAD-Windows.msi" || FALTA="${FALTA}**O Windows não foi gerado nesta versão** (use a anterior). "
           echo "$ARQ" | grep -qx "ObrasCAD-Mac.dmg" || FALTA="${FALTA}**O Mac não foi gerado nesta versão** (use a anterior). "
+          echo "$ARQ" | grep -qx "ObrasCAD-Linux.AppImage" || FALTA="${FALTA}**O Linux não foi gerado nesta versão** (use a anterior). "
+          echo "$ARQ" | grep -qx "ObrasCAD-Web.zip" || FALTA="${FALTA}**A versão do navegador não foi gerada nesta versão** (use a anterior). "
+          AVISO_WINDOWS=""
+          if [ "$WINDOWS_ASSINADO" != "true" ]; then
+            AVISO_WINDOWS='- O programa ainda não tem assinatura digital. Se aparecer **"O Windows protegeu o computador"** (SmartScreen), clique em **Mais informações** e depois em **Executar assim mesmo**.'
+          fi
+          AVISO_MAC=""
+          if [ "$MAC_NOTARIZADO" != "true" ]; then
+            AVISO_MAC='- Na primeira abertura o macOS avisa que não pode verificar o desenvolvedor. Clique no app com o **botão direito > Abrir** e confirme em **Abrir**. Se a opção não aparecer, vá em **Ajustes do Sistema > Privacidade e Segurança** e clique em **Abrir Mesmo Assim**.'
+          fi
           MSG1=$(printf '%s' "$MSG" | head -1)
           DIA=$(TZ=America/Sao_Paulo date +'%d/%m/%Y')
           HORA=$(TZ=America/Sao_Paulo date +'%H:%M')
           CURTO=$(echo "${{ github.sha }}" | cut -c1-7)
           cat > notas.md <<EOF
-          **Obras CAD ${VERSAO}**, gerado em ${DIA} às ${HORA} a partir do commit ${CURTO} (build ${{ github.run_number }}). Windows e Mac saem do mesmo código.
+          **Obras CAD ${VERSAO}**, gerado em ${DIA} às ${HORA} a partir do commit ${CURTO} (build ${{ github.run_number }}). Windows, Mac, Linux e a versão do navegador saem do mesmo código.
 
           ### Windows (64 bits)
           - \`ObrasCAD-Windows.msi\`: instala em *Program Files\\Obras CAD*, com atalhos no menu Iniciar e na área de trabalho.
           - \`ObrasCAD-Windows-portatil.zip\`: descompacte e abra \`ObrasCAD.exe\`, sem instalar.
-          - O programa ainda não tem assinatura digital. Se aparecer **"O Windows protegeu o computador"** (SmartScreen), clique em **Mais informações** e depois em **Executar assim mesmo**.
+          ${AVISO_WINDOWS}
 
           ### Mac (Apple Silicon: M1, M2, M3, M4…)
           - \`ObrasCAD-Mac.dmg\`: abra o arquivo e arraste o **Obras CAD** para **Aplicativos**.
-          - Na primeira abertura o macOS avisa que não pode verificar o desenvolvedor. Clique no app com o **botão direito > Abrir** e confirme em **Abrir**. Se a opção não aparecer, vá em **Ajustes do Sistema > Privacidade e Segurança** e clique em **Abrir Mesmo Assim**.
+          ${AVISO_MAC}
+
+          ### Linux (64 bits, x86_64)
+          - \`ObrasCAD-Linux.AppImage\`: dê permissão de execução (botão direito > Propriedades > Permitir executar, ou \`chmod +x ObrasCAD-Linux.AppImage\`) e abra. Roda nas distribuições com a glibc do Ubuntu 22.04 ou mais nova.
+
+          ### Navegador (para quem mantém o Obras)
+          - \`ObrasCAD-Web.zip\`: o Obras CAD do navegador, que o Obras serve em */cad/*.
+
+          ### Conferir o download
+          - \`SHA256SUMS.txt\`: as somas SHA-256 de todos os arquivos (\`sha256sum -c SHA256SUMS.txt\`).
 
           ${FALTA}
 

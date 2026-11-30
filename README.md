@@ -7,7 +7,7 @@
 > ([Releases](https://github.com/DEVMOOSHA/ObrasCAD/releases)). O texto abaixo é o do original.
 
 <p align="center">
-  <img src="assets/app-icon/hicolor/256x256/apps/ai.storyteller.cadcraft.png" width="128" height="128" alt="CADCraft icon: a drafting set square and compass arc on a blue grid tile">
+  <img src="assets/app-icon/hicolor/256x256/apps/br.eng.obras.cad.png" width="128" height="128" alt="CADCraft icon: a drafting set square and compass arc on a blue grid tile">
 </p>
 
 <h1 align="center">CADCraft</h1>
@@ -206,7 +206,7 @@ settings are not automatically copied into the portable directory.
 Before switching an existing Windows installation to portable mode, close CADCraft,
 back up `%APPDATA%\CADCraft`, and copy the settings you want to retain into
 `CADCraftData`. Include the `autosave` folder if you need to recover unsaved drawings. The
-preferences and window state are kept apart, in `%APPDATA%\ai.storyteller.cadcraft\data\app.ron`:
+preferences and window state are kept apart, in `%APPDATA%\br.eng.obras.cad\data\app.ron`:
 copy that file to `CADCraftData\app.ron` to keep them.
 Updating a portable ZIP, including through the updater, can restore `portable.txt`;
 set `CADCRAFT_CONFIG_DIR` to your existing profile folder to keep using it across updates.

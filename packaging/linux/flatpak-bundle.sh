@@ -11,17 +11,18 @@
 # `appstreamcli compose`; the freedesktop runtime and SDK named in the manifest are
 # installed per-user from Flathub. Unless --no-test, the bundle is then installed per-user and
 # `cadcraft-cli --version` is run inside the sandbox as a smoke test.
-# Manifest: packaging/linux/flatpak/ai.storyteller.cadcraft.bundle.yml.
+# Manifest: packaging/linux/flatpak/br.eng.obras.cad.bundle.yml.
 set -euo pipefail
 # shellcheck source=../env.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../env.sh"
 HERE="$ROOT/packaging/linux"
-APP_ID=ai.storyteller.cadcraft
+APP_ID=br.eng.obras.cad
 FLATPAK_ID="$APP_ID"
 # The remote indexes both app IDs on the stable ref branch; IDs isolate installations.
 FLATPAK_BRANCH=stable
 if [[ "${CADCRAFT_BUILD_CHANNEL:-}" == nightly-v1 || "$VERSION" == *-nightly* ]]; then
-  FLATPAK_ID="$APP_ID.nightly"
+  # Obras CAD: the original's Nightly channel keeps its id (apps/cadcraft/src/profile_root.rs).
+  FLATPAK_ID="ai.storyteller.cadcraft.nightly"
 fi
 FLATHUB=https://dl.flathub.org/repo/flathub.flatpakrepo
 

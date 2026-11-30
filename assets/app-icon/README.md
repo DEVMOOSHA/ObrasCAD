@@ -8,7 +8,7 @@ sizes from it:
 | `cadcraft.ico` | `cadcraft.exe` resources and the MSI shortcuts (Windows) |
 | `cadcraft.icns` | `CADCraft.app/Contents/Resources` (macOS) |
 | `cadcraft-256.png` | the window and About icon on Linux, and the AppImage/menu entry |
-| `hicolor/<size>/apps/ai.storyteller.cadcraft.png` | the freedesktop icon theme, so docks and menus find the app by its id |
+| `hicolor/<size>/apps/br.eng.obras.cad.png` | the freedesktop icon theme, so docks and menus find the app by its id |
 
 ## Nightly
 
