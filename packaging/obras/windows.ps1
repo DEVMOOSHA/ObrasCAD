@@ -7,6 +7,9 @@
     ObrasCAD-Windows.msi            instalador (Program Files\Obras CAD, atalhos no Iniciar e na área de trabalho)
     ObrasCAD-Windows-portatil.zip   pasta "Obras CAD" com ObrasCAD.exe, roda sem instalar
 
+  Os dois levam também o cadcraft-cli.exe do Obras CAD, o servidor MCP que liga o Claude ao programa
+  (docs/obras/agentes.md).
+
   Assinatura (docs/obras/assinatura.md): o .exe e o .msi são assinados pelo packaging/windows/sign.ps1
   do original quando há os segredos (Azure Trusted Signing: AZURE_TENANT_ID, AZURE_CLIENT_ID,
   AZURE_CLIENT_SECRET, AZURE_SIGNING_ENDPOINT, AZURE_SIGNING_ACCOUNT, AZURE_CERT_PROFILE; ou um PFX:
@@ -81,7 +84,7 @@ if (-not $SemCompilar) {
   $env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS = '-C target-feature=+crt-static'
   # Falha (em vez de só avisar) se o ícone e os dados da versão não entrarem no .exe.
   $env:CADCRAFT_REQUIRE_WINRES = '1'
-  Invoke-Native "cargo build ($Target)" { cargo build --release --locked -p cadcraft --target $Target }
+  Invoke-Native "cargo build ($Target)" { cargo build --release --locked -p cadcraft -p cadcraft-cli --target $Target }
 }
 if ($SoCompilar) { return }
 # O que o Windows mostra na assinatura (packaging/windows/sign.ps1).
@@ -90,6 +93,8 @@ $env:SIGN_URL = 'https://obras.eng.br'
 $Sign = Join-Path $Root 'packaging\windows\sign.ps1'
 $Built = Join-Path $TargetDir "$Target\release\cadcraft.exe"
 if (-not (Test-Path -LiteralPath $Built)) { throw "$Built não existe; rode sem -SemCompilar" }
+$BuiltCli = Join-Path $TargetDir "$Target\release\cadcraft-cli.exe"
+if (-not (Test-Path -LiteralPath $BuiltCli)) { throw "$BuiltCli não existe; rode sem -SemCompilar" }
 
 # O .exe precisa ser x64 e de janela (subsistema 2), para não abrir um console junto.
 $bytes = [System.IO.File]::ReadAllBytes($Built)
@@ -106,6 +111,7 @@ Remove-Item -Recurse -Force $Stage -ErrorAction SilentlyContinue
 $Docs = Join-Path $Stage 'docs'
 New-Item -ItemType Directory -Force -Path $Docs | Out-Null
 Copy-Item -LiteralPath $Built -Destination (Join-Path $Stage 'ObrasCAD.exe')
+Copy-Item -LiteralPath $BuiltCli -Destination (Join-Path $Stage 'cadcraft-cli.exe')
 foreach ($f in 'LICENSE-MIT', 'LICENSE-APACHE', 'NOTICE', 'ATTRIBUTION.md') { Copy-Item -LiteralPath (Join-Path $Root $f) -Destination $Docs }
 if ($env:CRAFT_FONTS_DIR) {
   foreach ($ofl in Get-ChildItem -Path (Join-Path $env:CRAFT_FONTS_DIR 'fonts\*\OFL.txt') -File -ErrorAction SilentlyContinue) {
@@ -120,8 +126,10 @@ if (-not $p.WaitForExit(120000)) { $p.Kill(); throw 'ObrasCAD.exe --version não
 if ($p.ExitCode -ne 0) { throw "ObrasCAD.exe --version terminou com o código $($p.ExitCode)" }
 Get-Content -LiteralPath $out
 Remove-Item -LiteralPath $out
-# Assina o .exe que vai no MSI e no portátil (sem os segredos, avisa e segue sem assinatura).
-& $Sign (Join-Path $Stage 'ObrasCAD.exe')
+# O CLI (o servidor MCP) responde também.
+Invoke-Native 'cadcraft-cli --version' { & (Join-Path $Stage 'cadcraft-cli.exe') --version }
+# Assina os .exe que vão no MSI e no portátil (sem os segredos, avisa e segue sem assinatura).
+& $Sign (Join-Path $Stage 'ObrasCAD.exe') (Join-Path $Stage 'cadcraft-cli.exe')
 
 # ---- MSI ---------------------------------------------------------------------------------------
 $License = Join-Path $Stage 'licenca.rtf'
@@ -155,6 +163,7 @@ $Portable = Join-Path $TargetDir 'obras-windows-portatil\Obras CAD'
 Remove-Item -Recurse -Force (Split-Path $Portable) -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path $Portable | Out-Null
 Copy-Item -LiteralPath (Join-Path $Stage 'ObrasCAD.exe') -Destination $Portable
+Copy-Item -LiteralPath (Join-Path $Stage 'cadcraft-cli.exe') -Destination $Portable
 Copy-Item -Path (Join-Path $Docs '*') -Destination $Portable
 # Com este arquivo ao lado do .exe, as configurações e os registros ficam na pasta CADCraftData,
 # também ao lado do .exe (apps/cadcraft/src/portable.rs), e nada vai para o perfil do usuário.

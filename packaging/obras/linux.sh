@@ -6,7 +6,8 @@
 #
 # Saída em dist/obras (ou $DIST): ObrasCAD-Linux.AppImage. Roda em qualquer distribuição com a glibc
 # do Ubuntu 22.04 ou mais nova (o CI compila no 22.04). Sem atualização embutida: o aviso de versão
-# nova vem do próprio Obras.
+# nova vem do próprio Obras. `ObrasCAD-Linux.AppImage cli …` roda o cadcraft-cli do Obras CAD, o
+# servidor MCP que liga o Claude ao programa (docs/obras/agentes.md).
 #
 # Precisa: cargo, curl (o package.sh baixa o appimagetool se faltar) e, para conferir os arquivos,
 # desktop-file-validate e appstreamcli (opcionais).
@@ -25,7 +26,7 @@ case "${1:-}" in
 esac
 [[ "$(uname -s)" = "Linux" && "$(uname -m)" = "x86_64" ]] || { echo "erro: rode num Linux x86_64" >&2; exit 1; }
 
-CADCRAFT_BUILD_CHANNEL=stable APPIMAGE_UPDATE_INFO="" "$ROOT/packaging/linux/package.sh" "${ARGS[@]}"
+CADCRAFT_BUILD_CHANNEL=stable APPIMAGE_UPDATE_INFO="" APPIMAGE_CLI=1 "$ROOT/packaging/linux/package.sh" "${ARGS[@]}"
 GERADO="$DIST/cadcraft-$VERSION-linux-x86_64.AppImage"
 SAIDA="$DIST/ObrasCAD-Linux.AppImage"
 [[ -f "$GERADO" ]] || { echo "erro: o package.sh não gerou $GERADO" >&2; exit 1; }
@@ -40,6 +41,7 @@ trap 'rm -rf "$TESTE"' EXIT
 DENTRO="$TESTE/squashfs-root"
 "$DENTRO/usr/bin/cadcraft" --version
 "$DENTRO/AppRun" --version
+"$DENTRO/AppRun" cli --version
 for f in "$DENTRO/br.eng.obras.cad.desktop" "$DENTRO/usr/share/applications/br.eng.obras.cad.desktop" \
   "$DENTRO/usr/share/metainfo/br.eng.obras.cad.metainfo.xml" "$DENTRO/usr/share/icons/hicolor/256x256/apps/br.eng.obras.cad.png"; do
   [[ -f "$f" ]] || { echo "erro: falta ${f#"$DENTRO"/} no AppImage" >&2; exit 1; }

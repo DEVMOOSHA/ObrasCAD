@@ -294,6 +294,22 @@ APPRUN
       "$APPDIR/usr/share/icons/hicolor/256x256/apps/$APPIMAGE_ID.png"
     cp "$NIGHTLY_ICON" "$APPDIR/$APPIMAGE_ID.png"
     ln -s "$APPIMAGE_ID.png" "$APPDIR/.DirIcon"
+  elif [[ "${APPIMAGE_CLI:-}" == 1 ]]; then
+    # Obras CAD: `ObrasCAD-Linux.AppImage cli …` runs cadcraft-cli (the MCP server, `cli mcp --connect …`);
+    # anything else opens the app, as the plain AppRun link does.
+    cat >"$APPDIR/AppRun" <<'APPRUN'
+#!/bin/sh
+HERE="$(dirname "$(readlink -f "$0")")"
+if [ "${1:-}" = "cli" ]; then
+  shift
+  exec "$HERE/usr/bin/cadcraft-cli" "$@"
+fi
+exec "$HERE/usr/bin/cadcraft" "$@"
+APPRUN
+    chmod 755 "$APPDIR/AppRun"
+    cp "$HERE/$APP_ID.desktop" "$APPDIR/$APP_ID.desktop"
+    cp "$ROOT/assets/app-icon/hicolor/256x256/apps/$APP_ID.png" "$APPDIR/$APP_ID.png"
+    ln -s "$APP_ID.png" "$APPDIR/.DirIcon"
   else
     ln -s usr/bin/cadcraft "$APPDIR/AppRun"
     cp "$HERE/$APP_ID.desktop" "$APPDIR/$APP_ID.desktop"

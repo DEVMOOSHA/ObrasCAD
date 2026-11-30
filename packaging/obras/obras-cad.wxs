@@ -54,6 +54,10 @@
         <RegistryValue Root="HKLM" Key="Software\Classes\ObrasCAD.Drawing\DefaultIcon" Value="[#ObrasCadExe],0" Type="string" />
         <RegistryValue Root="HKLM" Key="Software\Classes\ObrasCAD.Drawing\shell\open\command" Value="&quot;[#ObrasCadExe]&quot; &quot;%1&quot;" Type="string" />
       </Component>
+      <!-- O cadcraft-cli do Obras CAD: o servidor MCP que liga o Claude ao programa (docs/obras/agentes.md). -->
+      <Component Id="ObrasCadCli" Guid="6E812379-60EE-4F5E-AAE0-CF5A33A2C3C5">
+        <File Id="ObrasCadCliExe" Source="$(var.StageDir)\cadcraft-cli.exe" KeyPath="yes" />
+      </Component>
       <!-- Licenças e avisos: LICENSE-MIT, LICENSE-APACHE, NOTICE, ATTRIBUTION.md. -->
       <Files Include="$(var.DocsDir)\**" />
     </ComponentGroup>
