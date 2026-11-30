@@ -186,6 +186,11 @@ impl NativeMenu {
             if cmd == menus::RECENT_CLEAR {
                 continue;
             }
+            // Obras CAD: the Obras menu follows the drawing's origin (`brand::habilitado`).
+            if cadcraft_ui_egui::brand::item_de_obras(cmd) {
+                item.set_enabled(cadcraft_ui_egui::brand::habilitado(app, cmd));
+                continue;
+            }
             let en = (typing && menus::edits_text(cmd))
                 || cadcraft_engine::find_command(cmd).is_none_or(|c| cadcraft_ui_egui::clipboard::offered(&app.session, c));
             item.set_enabled(en);

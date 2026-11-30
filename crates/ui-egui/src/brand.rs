@@ -57,6 +57,44 @@ pub struct ContaObras {
     pub rotulo: Option<String>,
     /// Ajuda ▸ Sair da conta do Obras foi escolhido: o app desktop sai da conta e limpa o pedido.
     pub sair_pedido: bool,
+    /// O app desktop oferece os desenhos da obra (o menu Obras); o web não.
+    pub desenhos: bool,
+    /// De onde veio o desenho ativo ("arquivo.dxf — Obra 12/2026"), quando veio do Obras.
+    pub origem: Option<String>,
+    /// O que o menu Obras pediu; o app desktop atende e limpa.
+    pub pedido: Option<PedidoObras>,
+}
+
+/// Os pedidos do menu Obras ao app desktop.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PedidoObras {
+    /// Obras ▸ Abrir desenho do Obras…
+    Abrir,
+    /// Obras ▸ Salvar revisão no Obras (desenho que veio do Obras).
+    SalvarRevisao,
+    /// Obras ▸ Levar camadas para o levantamento… (desenho que veio do Obras).
+    Levantamento,
+}
+
+/// O menu Obras: (id, rótulo, pedido).
+const MENU_OBRAS: [(&str, &str, PedidoObras); 3] = [
+    ("ui.obras.abrir", "Abrir desenho do Obras…", PedidoObras::Abrir),
+    ("ui.obras.revisao", "Salvar revisão no Obras", PedidoObras::SalvarRevisao),
+    ("ui.obras.levantamento", "Levar camadas para o levantamento…", PedidoObras::Levantamento),
+];
+
+/// Um item do menu Obras (o menu nativo do Mac confere se está ativo com [`habilitado`]).
+pub fn item_de_obras(id: &str) -> bool {
+    MENU_OBRAS.iter().any(|(i, _, _)| *i == id)
+}
+
+/// O item do menu Obras pode ser usado agora: abrir, sempre; salvar e levar, só num desenho que veio do Obras.
+pub fn habilitado(app: &crate::CadApp, id: &str) -> bool {
+    match MENU_OBRAS.iter().find(|(i, _, _)| *i == id) {
+        Some((_, _, PedidoObras::Abrir)) => app.obras.desenhos && !app.obras.bloqueado,
+        Some(_) => app.obras.desenhos && !app.obras.bloqueado && app.obras.origem.is_some(),
+        None => false,
+    }
 }
 
 /// O item que mostra quem entrou (só leitura) e o que sai da conta.
@@ -68,8 +106,15 @@ pub fn item_da_conta(id: &str) -> bool {
     id == CONTA || id == SAIR
 }
 
-/// Os comandos da conta, que só existem com a conta conectada.
+/// Os comandos da conta, que só existem com a conta conectada, e os do menu Obras.
 pub(crate) fn route(app: &mut crate::CadApp, id: &str) -> Option<Result<serde_json::Value, String>> {
+    if let Some((_, _, pedido)) = MENU_OBRAS.iter().find(|(i, _, _)| *i == id).filter(|_| app.obras.desenhos) {
+        if !habilitado(app, id) {
+            return Some(Err("Este desenho não veio do Obras: abra-o em Obras ▸ Abrir desenho do Obras….".into()));
+        }
+        app.obras.pedido = Some(*pedido);
+        return Some(Ok(serde_json::Value::Null));
+    }
     match id {
         CONTA if app.obras.rotulo.is_some() => Some(Ok(serde_json::Value::Null)),
         SAIR if app.obras.rotulo.is_some() => {
@@ -80,10 +125,16 @@ pub(crate) fn route(app: &mut crate::CadApp, id: &str) -> Option<Result<serde_js
     }
 }
 
-/// Ajuda ▸ "Conta do Obras: <quem>" e "Sair da conta do Obras", com a conta conectada.
-pub(crate) fn menu(app: &crate::CadApp, menus: &mut [(String, Vec<crate::menus::Entry>)]) {
-    let (Some(rotulo), Some((_, ajuda))) = (&app.obras.rotulo, menus.iter_mut().find(|(m, _)| m == "Help")) else { return };
+/// Ajuda ▸ "Conta do Obras: <quem>" e "Sair da conta do Obras", com a conta conectada; e o menu Obras, antes da Ajuda,
+/// no app desktop.
+pub(crate) fn menu(app: &crate::CadApp, menus: &mut Vec<(String, Vec<crate::menus::Entry>)>) {
     let item = |label: String, id: &str, enabled| crate::menus::Entry::Item { label, id: id.into(), shortcut: None, enabled };
+    if app.obras.desenhos {
+        let obras = MENU_OBRAS.iter().map(|(id, rotulo, _)| item((*rotulo).into(), id, habilitado(app, id))).collect();
+        let antes_da_ajuda = menus.iter().position(|(m, _)| m == "Help").unwrap_or(menus.len());
+        menus.insert(antes_da_ajuda, ("Obras".into(), obras));
+    }
+    let (Some(rotulo), Some((_, ajuda))) = (&app.obras.rotulo, menus.iter_mut().find(|(m, _)| m == "Help")) else { return };
     ajuda.push(item(format!("Conta do Obras: {rotulo}"), CONTA, false));
     ajuda.push(item("Sair da conta do Obras".into(), SAIR, true));
 }
@@ -126,6 +177,26 @@ mod tests {
         assert_eq!(pedir(&mut app, "ping")["result"], "pong");
         app.obras.bloqueado = false;
         assert_eq!(pedir(&mut app, "engine.execute")["ok"], true);
+    }
+
+    /// O menu Obras só existe no app desktop; salvar e levar só valem num desenho que veio do Obras, e cada item vira o
+    /// pedido que o app atende.
+    #[test]
+    fn o_menu_obras_pede_ao_app_e_respeita_a_origem() {
+        let mut app = crate::CadApp::new(cadcraft_engine::Session::new(), crate::Services::default());
+        assert!(!crate::menus::tree(&app).iter().any(|(m, _)| m == "Obras"), "o web não tem o menu Obras");
+        app.obras.desenhos = true;
+        let tree = crate::menus::tree(&app);
+        let titulos: Vec<&str> = tree.iter().map(|(m, _)| m.as_str()).collect();
+        let (obras, ajuda) = (titulos.iter().position(|m| *m == "Obras"), titulos.iter().position(|m| *m == "Help"));
+        assert!(obras.is_some() && obras < ajuda, "{titulos:?}");
+        assert!(app.run("ui.obras.revisao", serde_json::json!({})).is_err(), "sem origem, não há revisão");
+        assert_eq!(app.obras.pedido, None);
+        app.run("ui.obras.abrir", serde_json::json!({})).unwrap();
+        assert_eq!(app.obras.pedido.take(), Some(PedidoObras::Abrir));
+        app.obras.origem = Some("teste.dxf — Obra 1".into());
+        app.run("ui.obras.levantamento", serde_json::json!({})).unwrap();
+        assert_eq!(app.obras.pedido, Some(PedidoObras::Levantamento));
     }
 
     /// Com a conta conectada, Ajuda mostra quem entrou e o Sair pede a saída ao app; sem conta, nada disso existe.
