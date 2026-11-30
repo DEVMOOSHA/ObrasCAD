@@ -37,6 +37,10 @@ pub fn tool_definitions(has_ui: bool) -> Value {
         json!({"name": "open", "description": "Open a DXF or DWG file.", "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}}),
         json!({"name": "save", "description": "Save the drawing (DXF or DWG by extension). A .svg, .png or .pdf path exports instead: the drawing keeps its name and unsaved changes.", "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}}}}),
         json!({"name": "cancel", "description": "Press Escape: cancel the running command (or clear the selection).", "inputSchema": {"type": "object", "properties": {}}}),
+        json!({"name": "list_drawings", "description": "The open drawings: id, name, path, Obras origin, unsaved changes, who uses each (usedBy), which is yours and which tab the user has in front (userTab).",
+            "inputSchema": {"type": "object", "properties": {}}}),
+        json!({"name": "use_drawing", "description": "Make an open drawing yours (id from list_drawings, or its tab name or path): your next calls act on it whatever tab the user has in front. show:true also brings it to the user's front. id null goes back to acting on the user's front tab.",
+            "inputSchema": {"type": "object", "properties": {"id": {}, "show": {"type": "boolean"}}}}),
     ];
     if has_ui {
         tools.push(json!({"name": "screenshot", "description": "Screenshot the CADCraft window (PNG).", "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}}}}));
@@ -136,6 +140,8 @@ pub fn call_tool(b: &mut dyn Backend, name: &str, args: &Value) -> Result<Value,
         "open" => b.call("app.open", a),
         "save" => b.call("app.save", a),
         "cancel" => b.call("cmdline.key", json!({"key": "escape"})),
+        "list_drawings" => b.call("documents.list", json!({})),
+        "use_drawing" => b.call("documents.use", a),
         "screenshot" => b.call("ui.screenshot", a),
         "ui_inspect" => b.call("ui.inspect", json!({})),
         "ui_click" => b.call("ui.pointer", a),

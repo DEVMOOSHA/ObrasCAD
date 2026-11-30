@@ -7,6 +7,9 @@
 #   ObrasCAD-Mac.dmg    o app e o atalho para Aplicativos, para arrastar
 #   Obras CAD.app       o mesmo app, para abrir direto e conferir
 #
+# O app leva também o cadcraft-cli do Obras CAD (Contents/MacOS/cadcraft-cli), o servidor MCP que
+# liga o Claude ao programa (docs/obras/agentes.md).
+#
 # Assinatura (docs/obras/assinatura.md):
 #   sem certificado          ad hoc (codesign --sign -): na primeira abertura o macOS pede confirmação
 #                            (Ajustes do Sistema > Privacidade e Segurança > Abrir Mesmo Assim).
@@ -46,11 +49,13 @@ DMG="$DIST/ObrasCAD-Mac.dmg"
 
 if [[ "$COMPILAR" = 1 ]]; then
   echo "==> compilando $NOME $VERSION para Mac (Apple Silicon)"
-  (cd "$ROOT" && CADCRAFT_BUILD_CHANNEL=stable cargo build --release --locked -p cadcraft)
+  (cd "$ROOT" && CADCRAFT_BUILD_CHANNEL=stable cargo build --release --locked -p cadcraft -p cadcraft-cli)
 fi
 [[ "$EMPACOTAR" = 1 ]] || exit 0
 BIN="$CARGO_TARGET_DIR/release/cadcraft"
+CLI="$CARGO_TARGET_DIR/release/cadcraft-cli"
 [[ -x "$BIN" ]] || { echo "erro: $BIN não existe; rode sem --sem-compilar" >&2; exit 1; }
+[[ -x "$CLI" ]] || { echo "erro: $CLI não existe; rode sem --sem-compilar" >&2; exit 1; }
 [[ "$(lipo -archs "$BIN")" = "arm64" ]] || { echo "erro: $BIN não é arm64 ($(lipo -archs "$BIN"))" >&2; exit 1; }
 
 # ---- assinatura -----------------------------------------------------------------------------------
@@ -110,6 +115,7 @@ rm -rf "$WORK"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 # O executável e o ícone têm o nome que o Info.plist dá (CFBundleExecutable, CFBundleIconFile).
 cp "$BIN" "$APP/Contents/MacOS/$NOME"
+cp "$CLI" "$APP/Contents/MacOS/cadcraft-cli"
 cp "$ROOT/assets/app-icon/cadcraft.icns" "$APP/Contents/Resources/$NOME.icns"
 cp "$ROOT/LICENSE-MIT" "$ROOT/LICENSE-APACHE" "$ROOT/NOTICE" "$ROOT/ATTRIBUTION.md" "$APP/Contents/Resources/"
 copy_font_licences "$APP/Contents/Resources"
@@ -126,11 +132,13 @@ ICON="$(plutil -extract CFBundleIconFile raw -o - "$APP/Contents/Info.plist")"
 [[ -x "$APP/Contents/MacOS/$EXE" ]] || { echo "erro: o Info.plist aponta Contents/MacOS/$EXE, que não existe" >&2; exit 1; }
 [[ -f "$APP/Contents/Resources/$ICON.icns" ]] || { echo "erro: o Info.plist aponta Resources/$ICON.icns, que não existe" >&2; exit 1; }
 
-# De dentro para fora: o executável e depois o pacote, com o hardened runtime (exigido na notarização).
+# De dentro para fora: os executáveis e depois o pacote, com o hardened runtime (exigido na notarização).
+assinar --options runtime "$APP/Contents/MacOS/cadcraft-cli"
 assinar --options runtime --entitlements "$ROOT/packaging/macos/entitlements.plist" "$APP/Contents/MacOS/$EXE"
 assinar --options runtime --entitlements "$ROOT/packaging/macos/entitlements.plist" "$APP"
 codesign --verify --strict --deep --verbose=2 "$APP"
 "$APP/Contents/MacOS/$EXE" --version
+"$APP/Contents/MacOS/cadcraft-cli" --version
 if [[ "$NOTARIZAR" = 1 ]]; then
   ditto -c -k --keepParent "$APP" "$WORK/notarizar.zip"
   notarizar "$WORK/notarizar.zip"

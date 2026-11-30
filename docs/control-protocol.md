@@ -70,6 +70,8 @@ field. `engine.commands` returns a separate command catalog, not a list of addit
 | `ui.screenshot` | `{path?}` | PNG of the window (needs a presented frame). Bounded: at most 4 queued/in-flight/completed requests, 64 MiB per image and 64 MiB total (completed but undrained images still count), an 8 s deadline, and cancellation when the document or keyboard focus changes while the request is outstanding. A queued request adopts the settled window size when issued. After issue, a change in window size, scale, OS window focus, minimization or occlusion cancels it. Every reply carries `request`; failures include `ok:false,error`. Files are written only after the deadline and identity checks pass. Without `path`, each request gets a unique PNG in a private owner-only per-process directory under the temp dir (created exclusively; an existing symlink is never followed), so concurrent app instances cannot collide; the caller owns those files and should remove them when done. In the web build there is no file system: `path` is ignored and the PNG comes back inline (`pngBase64`, `width`, `height`, `bytes`). |
 | `ui.render` | `{path?, width?, height?, fit?, window?, background?, plot_style?}` | Headless render. `fit` (default true) frames the whole drawing; `false` uses the current view; `window` `[[x0, y0], [x1, y1]]` shows just that area (drawing units). `background`: `"dark"` (the canvas; the default without a plot style), `"white"` (the default with one, as a plot prints on paper), `"paper"` or `"#rrggbb"`; colour 7 is drawn white on a dark background and black on a light one, as on a plot. `plot_style`: a plot style table, built-in (`monochrome.ctb` prints every colour black, `grayscale.ctb` grey; `default.ctb`, `default.stb`, `monochrome.stb`) or one the drawing holds; `"none"` (or `""`) draws every object with its own properties, also in a layout whose page setup shows plot styles (without `plot_style` such a layout draws with its table, as on screen). An unknown `background` or `plot_style` is refused. Replies `{pngBase64, width, height, bytes, path?}`. |
 | `app.open` / `app.save` / `app.quit` | `{path}` | File operations. |
+| `documents.list` | | Obras CAD: the open drawings (`id`, `name`, `path`, `obras` origin, `dirty`, `userTab`, `yours`, `usedBy`) and this session's own drawing (`yours`). |
+| `documents.use` | `{id, show?}` | Obras CAD: make a drawing (its `id`, tab name or path; `null` for the user's front tab) this session's own; `show` also brings it to the user's front. |
 | `control.methods` | | Every method this server answers: `{method, params, description}`. Headless (`cadcraft-cli mcp`) lists only the methods it serves. |
 | `ping` | | Replies `"pong"`. A cheap health check. |
 
@@ -210,3 +212,24 @@ retained and the result's `shown` is `en`. `ui.set` also accepts
 `{"interfaceLanguage":"uk"}`; `ui.inspect` reports the saved choice in its UI state.
 Invalid choices leave the current language unchanged. Menus, command labels and prompt text
 returned by the control channel retain their English source text. See [localization.md](localization.md).
+
+## Obras CAD: sessions and each agent's own drawing
+
+A request may say who sent it: `"session": {"id": "...", "name": "..."}` beside `method` and
+`params`. The MCP bridge (`cadcraft-cli mcp --connect`) sends one per MCP server process, named
+after the MCP client (`clientInfo`). A connection that sends none is its own session ("Conexão N").
+
+Each session has its own command line (the running command, its prompt and what it has collected)
+and may have its own drawing: the one it opened or created (`open`, `app.open`, `new`; the reply's
+`result.drawing` gives its `id`) or chose with `documents.use`. Its requests act on that drawing
+whatever tab the user has in front, and the user's tab does not change. A session without a
+drawing of its own acts on the user's front tab, as before. Requests still run one at a time, in
+the order they arrive, so two sessions in the same drawing each see what the other did.
+
+The app shows each session in the Agents panel (`ui.agentes`), with its history in plain words.
+`ui.agentes.pausar {session, paused?}` holds a session's requests (after 20 s they are answered
+`{"ok": false, "error": "pausado pelo usuário…", "state": "not-run"}`), `ui.agentes.desligar
+{session, off?}` closes its connections and refuses its requests, `ui.agentes.seguir {session}`
+keeps the user's tab on its drawing, `ui.agentes.mostrar {session, action?}` selects and frames
+what an action created or changed, and `ui.agentes.lista` returns all of it as JSON.
+See [obras/agentes.md](obras/agentes.md).

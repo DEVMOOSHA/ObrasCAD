@@ -18,6 +18,9 @@ pub trait Backend {
     fn has_ui(&self) -> bool;
     /// Describe the backend connection for client-facing status.
     fn describe(&self) -> String;
+    /// Obras CAD: the MCP client's name (`clientInfo` of `initialize`), sent with every request so
+    /// the app shows who is working and keeps each client in its own drawing.
+    fn set_client(&mut self, _name: &str) {}
 }
 
 /// A running CADCraft app reached through its loopback control port.
@@ -35,6 +38,14 @@ pub struct Remote {
     authed: bool,
     /// Longest reply line accepted (`MAX_REPLY_LINE`; smaller in tests).
     max_reply: usize,
+    /// Obras CAD: this MCP server's session (`{"id", "name"}`), the same on every connection.
+    session: Value,
+}
+
+/// Obras CAD: a session id unique to this process, and the name until the client says its own.
+fn new_session() -> Value {
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0);
+    json!({"id": format!("mcp-{}-{nanos:08x}", std::process::id()), "name": "Cliente MCP"})
 }
 
 /// The port component of a `HOST:PORT` address, for locating the token file.
@@ -67,7 +78,16 @@ fn read_reply_line(reader: &mut impl BufRead, reply: &mut String, max: usize) ->
 impl Remote {
     /// Connect to a running control server; its session token is read lazily when the first request is sent.
     pub fn connect(addr: &str) -> std::io::Result<Self> {
-        let mut r = Self { addr: addr.to_string(), conn: None, next_id: 1, launch: false, token: None, authed: false, max_reply: MAX_REPLY_LINE };
+        let mut r = Self {
+            addr: addr.to_string(),
+            conn: None,
+            next_id: 1,
+            launch: false,
+            token: None,
+            authed: false,
+            max_reply: MAX_REPLY_LINE,
+            session: new_session(),
+        };
         r.reconnect()?;
         Ok(r)
     }
@@ -75,7 +95,7 @@ impl Remote {
     /// the server before the app is open. With `launch`, a call that finds nothing at `addr`
     /// opens the app with that control port first (macOS) and waits for it.
     pub fn lazy(addr: &str, launch: bool) -> Self {
-        Self { addr: addr.to_string(), conn: None, next_id: 1, launch, token: None, authed: false, max_reply: MAX_REPLY_LINE }
+        Self { addr: addr.to_string(), conn: None, next_id: 1, launch, token: None, authed: false, max_reply: MAX_REPLY_LINE, session: new_session() }
     }
 
     /// The per-session token for this port, read (and cached) from the owner-only token file. A
@@ -196,8 +216,9 @@ fn not_open(addr: &str, e: std::io::Error) -> std::io::Error {
 fn launch_app(addr: &str) -> std::io::Result<()> {
     let port = addr.rsplit(':').next().filter(|p| p.parse::<u16>().is_ok()).ok_or_else(|| std::io::Error::other(format!("no port in {addr}")))?;
     if cfg!(target_os = "macos") {
-        let ok = std::process::Command::new("open").args(["-a", "CADCraft", "--args", "--control", port]).status()?.success();
-        if ok { Ok(()) } else { Err(std::io::Error::other("could not open CADCraft (is it in Applications?)")) }
+        // Obras CAD: the fork's app is "Obras CAD.app".
+        let ok = std::process::Command::new("open").args(["-a", "Obras CAD", "--args", "--control", port]).status()?.success();
+        if ok { Ok(()) } else { Err(std::io::Error::other("could not open Obras CAD (is it in Applications?)")) }
     } else {
         Err(std::io::Error::other(format!("CADCraft is not running; start it with `cadcraft --control {port}`")))
     }
@@ -303,7 +324,7 @@ impl Backend for Remote {
     fn call(&mut self, method: &str, params: Value) -> Result<Value, String> {
         let id = self.next_id;
         self.next_id += 1;
-        let mut req = json!({"id": id, "method": method, "params": params});
+        let mut req = json!({"id": id, "method": method, "params": params, "session": self.session});
         let mut v = self.exchange(method, &mut req)?;
         // The token is read before `--launch` opens the app, which then writes a new one (#2087); the
         // file can also be left over from an earlier session. Once, so a wrong token can't loop.
@@ -335,6 +356,12 @@ impl Backend for Remote {
     fn describe(&self) -> String {
         format!("connected to CADCraft at {}", self.addr)
     }
+    fn set_client(&mut self, name: &str) {
+        let name: String = name.chars().filter(|c| !c.is_control()).take(48).collect();
+        if !name.trim().is_empty() {
+            self.session["name"] = json!(name.trim());
+        }
+    }
 }
 
 /// What the headless `control.methods` replies: the methods [`Headless`] answers, a subset of the
@@ -350,6 +377,8 @@ const HEADLESS_METHODS: &[(&str, &str, &str)] = &[
     ("ui.render", "{path?, width?, height?, fit?, window?, background?, plot_style?}", "Render the drawing; replies pngBase64."),
     ("app.open", "{path}", "Open a drawing."),
     ("app.save", "{path?}", "Save the drawing (Save As with a path)."),
+    ("documents.list", "", "The open drawings (id, name, path) and which is in front."),
+    ("documents.use", "{id, show?}", "Bring a drawing (id, tab name or path) to the front."),
     ("control.methods", "", "This list."),
     ("ping", "", "Replies \"pong\"."),
 ];
@@ -495,6 +524,32 @@ impl Headless {
             "app.save" => {
                 let id = if p.get("path").is_some() { "saveas" } else { "qsave" };
                 s.execute(id, p).map_err(|e| e.to_string())
+            }
+            // Obras CAD: headless serves one client, so its drawing is simply the one in front.
+            "documents.list" => {
+                let ativo = s.state().ok().map(|st| st.uid);
+                let desenhos: Vec<Value> = s
+                    .docs
+                    .iter()
+                    .map(|d| json!({"id": d.uid, "name": d.title, "path": d.path, "dirty": d.is_dirty(), "yours": Some(d.uid) == ativo}))
+                    .collect();
+                Ok(json!({"drawings": desenhos, "yours": ativo}))
+            }
+            "documents.use" => {
+                let escolha = p.get("id").or_else(|| p.get("name")).cloned().unwrap_or(Value::Null);
+                let t = escolha.as_str().map(str::trim);
+                let i = s
+                    .docs
+                    .iter()
+                    .position(|d| {
+                        escolha.as_u64() == Some(d.uid)
+                            || t.is_some_and(|t| {
+                                t.parse::<u64>().ok() == Some(d.uid) || d.title.eq_ignore_ascii_case(t) || d.path.as_deref() == Some(t)
+                            })
+                    })
+                    .ok_or_else(|| format!("no open drawing is {escolha}; documents.list lists them"))?;
+                s.execute("document.switch", &json!({ "index": i })).map_err(|e| e.to_string())?;
+                self.answer("documents.list", &json!({}))
             }
             "ui.screenshot" => Err("no UI in headless mode; use render".into()),
             "control.methods" => Ok(HEADLESS_METHODS

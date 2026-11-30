@@ -18,6 +18,8 @@ pub const UPDATE_APP: craft_update::app::App = craft_update::app::App {
     ..craft_update::suite::CADCRAFT
 };
 
+/// Obras CAD: vários agentes ligados ao mesmo app, cada um no seu desenho, e o que eles fazem na tela.
+pub mod agentes;
 pub mod aliasdlg;
 pub mod animation;
 pub mod attentry;
@@ -398,6 +400,8 @@ pub struct CadApp {
     pending_pick: Option<PendingPick>,
     /// Obras CAD: the Obras account as the desktop app reports it ([`brand::ContaObras`]).
     pub obras: brand::ContaObras,
+    /// Obras CAD: the agents on the control channel, each in its own drawing ([`agentes`]).
+    pub agentes: agentes::Agentes,
     /// The startup update check and its prompt (desktop with the `updater` feature; [`updates_ui`]).
     #[cfg(all(not(target_arch = "wasm32"), feature = "updater"))]
     pub updates_rt: updates_ui::Runtime,
@@ -463,6 +467,7 @@ impl CadApp {
             bedit: bedit::State::default(),
             wblock: wblock::State::default(),
             obras: brand::ContaObras::default(),
+            agentes: agentes::Agentes::default(),
             #[cfg(all(not(target_arch = "wasm32"), feature = "updater"))]
             updates_rt: updates_ui::Runtime::default(),
             pending_pick: None,
@@ -1253,13 +1258,18 @@ impl CadApp {
     /// Drain each queued control request at most once (timed-out requests are skipped), dispatch it to `control::handle` or `capture::admit`, note the resulting capture identity and request a repaint.
     fn drain_control(&mut self, ctx: &egui::Context) {
         let Some(rx) = self.control_rx.take() else { return };
-        while let Ok(req) = rx.try_recv() {
+        // Obras CAD: the requests a paused agent left waiting, once it is let go ([`agentes`]).
+        let mut released: std::collections::VecDeque<ControlRequest> = agentes::liberados(self, ctx).into();
+        while let Some(req) = released.pop_front().or_else(|| rx.try_recv().ok()) {
+            // Obras CAD: a paused agent's request waits.
+            let Some(req) = agentes::reter(self, req) else { continue };
             // Timed out while queued: the client was told it did not run (#345).
             if !req.begin() {
                 continue;
             }
             let reply = req.reply.clone();
-            match control::handle(self, ctx, &req) {
+            // Obras CAD: an agent's request runs in its own drawing and command line.
+            match agentes::executar(self, ctx, &req) {
                 control::Outcome::Done(v) => {
                     let _ = reply.send(v);
                 }

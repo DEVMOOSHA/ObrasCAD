@@ -18,7 +18,10 @@ const INVALID_PARAMS: i64 = -32602;
 const INSTRUCTIONS: &str = "CADCraft is a 2D/3D CAD drafting app (an AutoCAD clone). Coordinates are drawing units, \
 y up. Fastest path: command_line with AutoCAD syntax, e.g. `line 0,0 10,0 10,5 c`, `circle 5,2.5 1`, \
 `rectang 0,0 4,3`, `offset 1` then pick, `zoom e`. Or execute with JSON (list_commands shows ids and params). \
-Verify with inspect_drawing / query_entities and look with render.";
+Verify with inspect_drawing / query_entities and look with render. \
+Obras CAD: each MCP client has its own drawing. new_drawing and open return its id and make it yours; \
+list_drawings shows the open drawings and use_drawing picks one (show:true also brings it to the user's front). \
+Without a drawing of your own you act on the tab the user has in front, so start with new_drawing, open or use_drawing.";
 
 pub struct Server {
     backend: Box<dyn Backend>,
@@ -84,6 +87,12 @@ impl Server {
                 if request.method == "initialize" {
                     let instructions = format!("{INSTRUCTIONS} Backend: {}.", server.backend.describe());
                     server.session.set_instructions(instructions);
+                    // Obras CAD: the client's name goes with every request, for the app's Agents panel.
+                    let info = request.params.and_then(|p| p.get("clientInfo"));
+                    let name = info.and_then(|i| i.get("title").or_else(|| i.get("name"))).and_then(Value::as_str);
+                    if let Some(name) = name {
+                        server.backend.set_client(name);
+                    }
                 }
                 if let Some(result) = server.session.request(request, msg.is_array()) {
                     return result;
