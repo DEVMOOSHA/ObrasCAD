@@ -14,6 +14,7 @@
 mod conexoes;
 mod despacho;
 mod resumo;
+mod tela;
 #[cfg(test)]
 mod tests;
 
@@ -27,6 +28,7 @@ use crate::control::ControlRequest;
 
 pub use conexoes::{Conexao, Conexoes};
 pub use despacho::{documentos, executar, liberados, reter, route};
+pub use tela::{painel, realce, selo_da_aba, status};
 
 /// Quantas ações cada sessão guarda no histórico.
 const HISTORICO: usize = 200;

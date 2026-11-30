@@ -30,12 +30,15 @@ pub enum Panel {
     #[serde(rename = "externalReferences")]
     ExternalRefs,
     Blocks,
+    /// Obras CAD: the agents on the control channel ([`crate::agentes`]).
+    Agentes,
 }
 
 impl Panel {
     pub const ALL: &[Self] = &[Self::Canvas, Self::ToolSets, Self::Layers, Self::Properties, Self::ExternalRefs];
     /// Every panel, the ones opened on request included.
-    const EVERY: [Self; 7] = [Self::Canvas, Self::ToolSets, Self::QuickCalc, Self::Layers, Self::Properties, Self::ExternalRefs, Self::Blocks];
+    const EVERY: [Self; 8] =
+        [Self::Canvas, Self::ToolSets, Self::QuickCalc, Self::Layers, Self::Properties, Self::ExternalRefs, Self::Blocks, Self::Agentes];
     pub fn id(self) -> &'static str {
         match self {
             Self::Canvas => "canvas",
@@ -45,6 +48,7 @@ impl Panel {
             Self::Properties => "properties",
             Self::ExternalRefs => "externalReferences",
             Self::Blocks => "blocks",
+            Self::Agentes => "agentes",
         }
     }
     fn label(self) -> &'static str {
@@ -56,6 +60,7 @@ impl Panel {
             Self::Properties => "Properties",
             Self::ExternalRefs => "External References",
             Self::Blocks => "Blocks",
+            Self::Agentes => "Agentes",
         }
     }
     /// The icon a palette shows in a column collapsed to icons.
@@ -69,10 +74,11 @@ impl Panel {
             Self::Properties => Some(Icon::Properties),
             Self::ExternalRefs => Some(Icon::Attach),
             Self::Blocks => Some(Icon::Blocks),
+            Self::Agentes => Some(Icon::Share),
         }
     }
     /// Palettes outside the default arrangement, opened on request (QUICKCALC).
-    pub const ON_DEMAND: &[Self] = &[Self::QuickCalc, Self::Blocks];
+    pub const ON_DEMAND: &[Self] = &[Self::QuickCalc, Self::Blocks, Self::Agentes];
 }
 
 /// The drawing view never moves, floats, closes or takes tabs; palettes dock beside it.
@@ -162,6 +168,7 @@ fn home_anchor(layout: &Layout<Panel>, panel: Panel) -> Option<(Panel, bool)> {
         Panel::ExternalRefs => &[(Panel::Properties, true), (Panel::Layers, true)],
         Panel::QuickCalc => &[(Panel::ExternalRefs, true), (Panel::Properties, true), (Panel::Layers, true)],
         Panel::Blocks => &[(Panel::QuickCalc, true), (Panel::ExternalRefs, true), (Panel::Properties, true), (Panel::Layers, true)],
+        Panel::Agentes => &[(Panel::Properties, true), (Panel::Layers, true)],
     };
     if let Some(found) = neighbours.iter().copied().find(|(neighbour, _)| docked(layout, *neighbour)) {
         return Some(found);
@@ -540,6 +547,7 @@ impl PanelGlyph {
         static PROPERTIES: PanelGlyph = PanelGlyph(Icon::Properties);
         static EXTERNAL_REFS: PanelGlyph = PanelGlyph(Icon::Attach);
         static BLOCKS: PanelGlyph = PanelGlyph(Icon::Blocks);
+        static AGENTES: PanelGlyph = PanelGlyph(Icon::Share);
         match panel {
             Panel::Canvas => None,
             Panel::ToolSets => Some(&TOOL_SETS),
@@ -548,6 +556,7 @@ impl PanelGlyph {
             Panel::Properties => Some(&PROPERTIES),
             Panel::ExternalRefs => Some(&EXTERNAL_REFS),
             Panel::Blocks => Some(&BLOCKS),
+            Panel::Agentes => Some(&AGENTES),
         }
     }
 }
@@ -694,6 +703,7 @@ impl DockPanels<Panel> for Panels<'_> {
                     .auto_shrink([false, false])
                     .show(ui, |ui| crate::blocks_palette::section(app, ui));
             }
+            Panel::Agentes => crate::agentes::painel(app, ui),
         }
         let viewport = ui.ctx().viewport_id();
         if viewport != egui::ViewportId::ROOT {
@@ -715,6 +725,8 @@ impl DockPanels<Panel> for Panels<'_> {
         crate::framework::host_canvas(ui.ctx(), crate::cmdline::tab_has_work(self.app));
         ui.painter().rect_filled(rect, 0.0, crate::theme::Tokens::get().canvas);
         crate::canvas::show(self.app, ui);
+        // Obras CAD: what an agent just did, outlined in its colour.
+        crate::agentes::realce(self.app, ui);
         crate::canvas::focus_opened(self.app, ui.ctx());
         crate::framework::host_canvas(ui.ctx(), crate::cmdline::tab_has_work(self.app));
         Some(rect.height())
@@ -729,6 +741,7 @@ fn panel_limits(panel: &Panel) -> SizeLimits {
         Panel::ToolSets => (vec2(220.0, 150.0), 480.0),
         Panel::Layers | Panel::Properties | Panel::ExternalRefs => (vec2(220.0, 100.0), 720.0),
         Panel::Blocks => (vec2(240.0, 260.0), 720.0),
+        Panel::Agentes => (vec2(240.0, 160.0), 720.0),
     };
     SizeLimits::new(min, vec2(max_width, SizeLimits::BOUND))
 }

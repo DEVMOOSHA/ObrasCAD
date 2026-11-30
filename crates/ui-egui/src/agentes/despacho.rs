@@ -396,6 +396,7 @@ fn sessao_do_comando(app: &CadApp, p: &Value) -> Result<String, String> {
 pub fn route(app: &mut CadApp, id: &str, p: &Value) -> Option<Result<Value, String>> {
     let p = if p.is_null() { &json!({}) } else { p };
     let r = match id {
+        "ui.agentes" | "ui.panel.agentes" => abrir_painel(app),
         "ui.agentes.lista" => Ok(lista(app)),
         "ui.agentes.pausar" => sessao_do_comando(app, p).map(|sid| {
             let pausar = p.get("paused").and_then(Value::as_bool);
@@ -442,6 +443,18 @@ pub fn route(app: &mut CadApp, id: &str, p: &Value) -> Option<Result<Value, Stri
         _ => return None,
     };
     Some(r)
+}
+
+/// Abre o painel Agentes. Na primeira vez ele entra como aba ao lado de Propriedades, com a altura
+/// dela; depois volta para onde o usuário o deixou.
+fn abrir_painel(app: &mut CadApp) -> Result<Value, String> {
+    let id = crate::docking::Panel::Agentes.id();
+    let tem_lugar = serde_json::to_string(&app.ui.docking).is_ok_and(|w| w.contains(&format!("\"{id}\"")));
+    let r = crate::docking::command(app, false, &json!({ "operation": "open", "panel": id }))?;
+    if !tem_lugar {
+        let _ = crate::docking::command(app, false, &json!({ "operation": "move", "panel": id, "target": "properties", "zone": "tab" }));
+    }
+    Ok(r)
 }
 
 /// Seleciona e enquadra os objetos de uma ação (a mais recente sem `action`), na aba dela.

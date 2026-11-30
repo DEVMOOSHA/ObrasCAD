@@ -132,7 +132,8 @@ pub(crate) fn route(app: &mut crate::CadApp, id: &str) -> Option<Result<serde_js
 pub(crate) fn menu(app: &crate::CadApp, menus: &mut Vec<(String, Vec<crate::menus::Entry>)>) {
     let item = |label: String, id: &str, enabled| crate::menus::Entry::Item { label, id: id.into(), shortcut: None, enabled };
     if app.obras.desenhos {
-        let obras = MENU_OBRAS.iter().map(|(id, rotulo, _)| item((*rotulo).into(), id, habilitado(app, id))).collect();
+        let mut obras: Vec<crate::menus::Entry> = MENU_OBRAS.iter().map(|(id, rotulo, _)| item((*rotulo).into(), id, habilitado(app, id))).collect();
+        obras.push(item("Agentes ligados…".into(), "ui.agentes", true));
         let antes_da_ajuda = menus.iter().position(|(m, _)| m == "Help").unwrap_or(menus.len());
         menus.insert(antes_da_ajuda, ("Obras".into(), obras));
     }
